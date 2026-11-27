@@ -57,7 +57,7 @@ repository.
 
 | Path | What matters |
 |---|---|
-| `models/sale_order.py` | `is_rental`, event dates, `rental_status` lifecycle, cron notifications, `write()` overrides |
+| `models/sale_order.py` | `is_rental`, event dates, `rental_dias` (per-day pricing), `rental_status` lifecycle, cron notifications, `write()` overrides |
 | `models/sale_order_line.py` | `_get_display_price` (rental tariff) and `_prepare_invoice_line` (rental income account) |
 | `models/product.py` | `rental_ok`, `rental_price`, `rental_income_account_id` |
 | `models/stock_picking.py` | `_action_done` → `_sync_rental_status` keeps status consistent when a picking is validated from the native UI |
@@ -84,8 +84,14 @@ repository.
   the customer name and RFC: the contact's billing and shipping addresses are
   suppressed in `report/rental_report.xml`. Do not re-add them; the operational
   address is `domicilio_entrega`.
-- Price is the product's **fixed per-event tariff** (`rental_price`), not
-  prorated by duration, and remains editable per line.
+- Price is the product's **per-day tariff** (`rental_price`) multiplied by
+  `rental_dias`. `rental_dias` is a stored, editable computed field on
+  `sale.order`: the calendar-day difference between `entrega_dt` and
+  `recoleccion_dt`, minimum 1, recomputed whenever either date changes.
+  `write()` forces a full line-price recomputation whenever `is_rental`,
+  `rental_dias`, `entrega_dt` or `recoleccion_dt` change — do not remove that
+  trigger. Line prices stay manually editable afterwards. `rental_dias` is
+  form-only: it never appears on printed PDFs.
 - Lifecycle is `pending → active → returned → closed`, enforced by
   `_check_rental_action`. The form buttons use matching `invisible` conditions;
   keep model and view conditions in sync.
