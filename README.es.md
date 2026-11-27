@@ -2,17 +2,17 @@
 
 **[English](README.md)** · **Español**
 
-Renta de productos con tarifa fija por evento para Odoo 19, separada de las cotizaciones de venta normales.
+Renta de productos por día para eventos en Odoo 19, separada de las cotizaciones de venta normales.
 
 ![Odoo](https://img.shields.io/badge/Odoo-19.0-875A7B?logo=odoo&logoColor=white)
-![Version](https://img.shields.io/badge/version-19.0.1.5.0-green)
+![Version](https://img.shields.io/badge/version-19.0.1.6.0-green)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white)
 ![License](https://img.shields.io/badge/license-LGPL--3-blue)
 ![Tests](https://img.shields.io/badge/tests-manual-lightgrey)
 
 ## Descripción
 
-`sale_rental_fixed` agrega un modo de renta al flujo de ventas de Odoo para negocios que rentan productos por evento — equipo de fiesta, audio, mobiliario, herramienta — cobrando una tarifa fija por el evento completo sin importar su duración. Una cotización es de venta **o** de renta, nunca las dos, y las rentas viven en su propio menú **Rentas** con su ciclo de vida, su confirmación en PDF y sus reportes. Un mismo producto puede venderse y rentarse al mismo tiempo, con una tarifa de renta propia y una cuenta de ingreso de renta opcional y dedicada.
+`sale_rental_fixed` agrega un modo de renta al flujo de ventas de Odoo para negocios que rentan productos por evento — equipo de fiesta, audio, mobiliario, herramienta — cobrando una tarifa por día multiplicada por los días de renta. Una cotización es de venta **o** de renta, nunca las dos, y las rentas viven en su propio menú **Rentas** con su ciclo de vida, su confirmación en PDF y sus reportes. Un mismo producto puede venderse y rentarse al mismo tiempo, con una tarifa de renta propia y una cuenta de ingreso de renta opcional y dedicada.
 
 ## Tabla de contenido
 
@@ -99,12 +99,12 @@ La configuración del despliegue proviene del archivo de configuración estánda
 
 1. **Habilita un producto para renta.** Ve a **Ventas → Productos**, abre un producto y usa la pestaña **Renta**:
    - Marca **Se puede rentar**.
-   - Define la **Tarifa de renta (por evento)**.
+   - Define la **Tarifa de renta (por día)**.
    - Opcionalmente define la **Cuenta de ingreso de renta** (visible para usuarios de contabilidad).
 
 2. **Crea una cotización de renta.** Ve a **Rentas → Cotizaciones de renta → Nuevo**. La orden se abre con **Es renta** habilitado; elige el cliente, llena **Fecha del evento**, **Entrega**, **Recolección** y **Domicilio de entrega**, y agrega productos. Solo se aceptan productos con *Se puede rentar*.
 
-3. **Confirma la orden.** La confirmación requiere las tres fechas y el domicilio de entrega, y que la recolección no sea anterior a la entrega. La tarifa se copia a cada línea y permanece editable.
+3. **Confirma la orden.** La confirmación requiere las tres fechas y el domicilio de entrega, y que la recolección no sea anterior a la entrega. Los **Días de renta** se calculan como la diferencia de días naturales entre Entrega y Recolección, mínimo 1, y permanecen editables en el formulario de la orden; el precio de cada línea es la tarifa por día multiplicada por esos días, y sigue siendo editable.
 
 4. **Ejecuta la renta** desde el encabezado de la orden:
    - **Entregar** — valida las salidas de inventario y pasa la renta a *Activo*.
@@ -187,7 +187,7 @@ Reglas que aplica el módulo:
 - El domicilio de entrega (`domicilio_entrega`) se captura en cada cotización porque un mismo cliente puede recibir rentas en domicilios distintos; es independiente de la dirección del contacto y de la facturación.
 - Los PDF de renta (cotización y orden confirmada) imprimen solo el nombre y el RFC del cliente, nunca el domicilio del contacto; la dirección operativa es el domicilio de entrega.
 - La recolección no puede ser anterior a la entrega.
-- El precio es la **tarifa fija por evento** del producto, convertida a la moneda de la orden cuando difieren, y permanece editable por línea — nunca se prorratea por duración.
+- El precio es la **tarifa por día** del producto (`rental_price`) multiplicada por los días de renta (`rental_dias`), convertida a la moneda de la orden cuando difieren. `rental_dias` es la diferencia de días naturales entre Entrega y Recolección, mínimo 1; es editable en el formulario de la orden, se recalcula al cambiar las fechas y nunca aparece en los PDF. Los precios de línea siguen siendo editables y se recalculan al cambiar los días o las fechas.
 - Entregar y devolver crean **movimientos reales de inventario** (salida y entrada).
 - `rental_is_late` es un campo calculado no almacenado con un método de búsqueda escrito a mano, por lo que funciona en filtros y dominios de reportes.
 - Solo se aceptan las transiciones exactas del ciclo de vida anterior; los botones del formulario se ocultan cuando la acción no aplica.
@@ -198,7 +198,7 @@ Reglas que aplica el módulo:
 |---|---|
 | `__manifest__.py` | Manifiesto: metadatos, dependencias y archivos de datos en orden (también contiene la descripción larga) |
 | `models/product.py` | `rental_ok`, `rental_price`, `rental_income_account_id` |
-| `models/sale_order.py` | `is_rental`, fechas del evento, ciclo `rental_status`, restricciones, notificaciones del cron, sobrescrituras de `write()` |
+| `models/sale_order.py` | `is_rental`, fechas del evento, `rental_dias`, ciclo `rental_status`, restricciones, notificaciones del cron, sobrescrituras de `write()` |
 | `models/sale_order_line.py` | Tarifa de renta en `_get_display_price`, cuenta de renta en `_prepare_invoice_line` |
 | `models/stock_picking.py` | `_action_done` → `_sync_rental_status` mantiene el estado alineado cuando una transferencia se valida de forma nativa |
 | `views/sale_order_views.xml` | Campos de renta y botones del ciclo de vida en el formulario de la orden de venta |
@@ -227,7 +227,7 @@ Fuera del alcance de esta versión:
 
 - Devoluciones parciales (las devoluciones validan la cantidad total entregada).
 - Cargos por daños o por devolución tardía.
-- Facturación recurrente o prorrateada; la tarifa es fija por evento.
+- Facturación recurrente, tarifas por hora o prorrateo de días parciales; el precio es la tarifa por día multiplicada por días naturales completos.
 - Anticipos (`CFDI de anticipo`) y otros flujos de facturación específicos de localización.
 - Cierre automático: una renta devuelta permanece *Devuelto* hasta que alguien pulsa **Cerrar renta**.
 

@@ -2,17 +2,17 @@
 
 **English** · **[Español](README.es.md)**
 
-Fixed-price product rentals per event for Odoo 19, kept separate from regular sales quotations.
+Per-day product rentals for events in Odoo 19, kept separate from regular sales quotations.
 
 ![Odoo](https://img.shields.io/badge/Odoo-19.0-875A7B?logo=odoo&logoColor=white)
-![Version](https://img.shields.io/badge/version-19.0.1.5.0-green)
+![Version](https://img.shields.io/badge/version-19.0.1.6.0-green)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white)
 ![License](https://img.shields.io/badge/license-LGPL--3-blue)
 ![Tests](https://img.shields.io/badge/tests-manual-lightgrey)
 
 ## Description
 
-`sale_rental_fixed` adds a rental mode to Odoo's sales flow for businesses that rent products per event — party gear, audio equipment, furniture, tools — charging a fixed tariff for the whole event regardless of its duration. A quotation is either a sale or a rental, never both, and rentals live in their own **Rentas** menu with their own lifecycle, PDF confirmation and reports. A single product can be sold and rented at the same time, with a separate rental tariff and an optional dedicated rental income account.
+`sale_rental_fixed` adds a rental mode to Odoo's sales flow for businesses that rent products per event — party gear, audio equipment, furniture, tools — charging a per-day tariff multiplied by the number of rental days. A quotation is either a sale or a rental, never both, and rentals live in their own **Rentas** menu with their own lifecycle, PDF confirmation and reports. A single product can be sold and rented at the same time, with a separate rental tariff and an optional dedicated rental income account.
 
 ## Table of Contents
 
@@ -99,12 +99,12 @@ Deployment settings come from the standard Odoo configuration file:
 
 1. **Enable a product for rental.** Go to **Sales → Products**, open a product and use the **Renta** tab:
    - Check **Se puede rentar**.
-   - Set **Tarifa de renta (por evento)**.
+   - Set **Tarifa de renta (por día)**.
    - Optionally set **Cuenta de ingreso de renta** (visible to accounting users).
 
 2. **Create a rental quotation.** Go to **Rentas → Cotizaciones de renta → New**. The order opens with **Es renta** enabled; pick the customer, fill **Fecha del evento**, **Entrega**, **Recolección** and **Domicilio de entrega**, and add products. Only products with *Se puede rentar* are accepted.
 
-3. **Confirm the order.** Confirmation requires the three dates and the delivery address, and the collection must not precede delivery. The tariff is copied to each line and stays editable.
+3. **Confirm the order.** Confirmation requires the three dates and the delivery address, and the collection must not precede delivery. The rental days (**Días de renta**) are computed as the calendar-day difference between Entrega and Recolección, minimum 1, and stay editable on the order form; each line's price is the per-day tariff multiplied by those days, and remains editable.
 
 4. **Run the rental** from the order header:
    - **Entregar** — validates the outgoing stock pickings and moves the rental to *Activo*.
@@ -187,7 +187,7 @@ Rules enforced by the module:
 - The delivery address (`domicilio_entrega`) is typed on each quotation because the same customer may receive rentals at different addresses; it is independent from the contact's address and from invoicing.
 - Rental PDFs (quotation and confirmed order) print only the customer's name and RFC, never the contact's address; the operational address is the delivery address.
 - Collection cannot be earlier than delivery.
-- The price is the product's **fixed per-event tariff**, converted to the order currency when they differ, and remains editable per line — it is never prorated by duration.
+- The price is the product's **per-day tariff** (`rental_price`) multiplied by the rental days (`rental_dias`), converted to the order currency when they differ. `rental_dias` is the calendar-day difference between Entrega and Recolección, minimum 1; it is editable on the order form, is recomputed whenever the dates change, and never appears on PDFs. Line prices remain editable and are recalculated whenever the days or the dates change.
 - Deliver and return create **real stock moves** (outgoing and incoming).
 - `rental_is_late` is a non-stored computed field with a hand-written search method, so it works in filters and report domains.
 - Only the exact lifecycle transitions above are accepted; the form buttons are hidden when the action is not applicable.
@@ -198,7 +198,7 @@ Rules enforced by the module:
 |---|---|
 | `__manifest__.py` | Manifest: metadata, dependencies and ordered data files (also holds the long description) |
 | `models/product.py` | `rental_ok`, `rental_price`, `rental_income_account_id` |
-| `models/sale_order.py` | `is_rental`, event dates, `rental_status` lifecycle, constraints, cron notifications, `write()` overrides |
+| `models/sale_order.py` | `is_rental`, event dates, `rental_dias`, `rental_status` lifecycle, constraints, cron notifications, `write()` overrides |
 | `models/sale_order_line.py` | Rental tariff in `_get_display_price`, rental account in `_prepare_invoice_line` |
 | `models/stock_picking.py` | `_action_done` → `_sync_rental_status` keeps status aligned when a picking is validated natively |
 | `views/sale_order_views.xml` | Rental fields and lifecycle buttons on the sale order form |
@@ -227,7 +227,7 @@ Out of scope for this version:
 
 - Partial returns (returns validate the full delivered quantity).
 - Damage or late-return charges.
-- Recurring or prorated billing; the tariff is fixed per event.
+- Recurring billing, hourly rates or partial-day proration; pricing is the per-day tariff multiplied by whole rental days.
 - Deposits (`CFDI de anticipo`) and other localization-specific invoicing flows.
 - Automated closing: a returned rental stays *Devuelto* until someone clicks **Cerrar renta**.
 

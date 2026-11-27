@@ -1,18 +1,21 @@
 {
     "name": "Renta de Productos por Evento",
-    "version": "19.0.1.5.0",
+    "version": "19.0.1.6.0",
     "summary": "Renta de productos por evento, con cotizaciones separadas de venta.",
     "description": """
 Renta de Productos por Evento
 =============================
 
-Módulo genérico para rentar productos con una tarifa fija **por evento**, sin
-importar la duración del mismo. Un mismo producto puede venderse y rentarse.
+Módulo genérico para rentar productos con una tarifa **por día** multiplicada
+por los días de renta del evento. Un mismo producto puede venderse y rentarse.
 
 - Una cotización es de **venta o de renta**, nunca las dos.
 - Menú **Rentas** separado de Ventas, reutilizando el flujo de `sale.order`.
-- Productos con tarifa de renta propia y cuenta de ingreso de renta separada.
+- Productos con tarifa de renta diaria propia y cuenta de ingreso de renta
+  separada.
 - Fechas del evento, entrega y recolección a nivel de cotización.
+- Días de renta calculados de Entrega/Recolección (días naturales, mínimo 1),
+  editables en la cotización y nunca impresos en el PDF.
 - Domicilio de entrega capturado manualmente en cada cotización de renta.
 - Movimientos reales de inventario al entregar y devolver.
 - PDF de renta con nombre y RFC del cliente, sin su domicilio.

@@ -38,10 +38,11 @@ class SaleOrderLine(models.Model):
         return vals
 
     def _get_display_price(self):
-        """En una cotización de renta el precio base es la tarifa por evento.
+        """En una cotización de renta el precio base es tarifa por día × días.
 
-        Es el hook oficial para precios que no vienen del tarifario. Se usa la
-        tarifa del producto convertida a la moneda de la orden cuando difiere.
+        Es el hook oficial para precios que no vienen del tarifario. Se
+        multiplica la tarifa diaria del producto por los días de renta de la
+        orden y se convierte a la moneda de la orden cuando difiere.
         """
         self.ensure_one()
         if (
@@ -49,7 +50,8 @@ class SaleOrderLine(models.Model):
             and self.product_id
             and self.product_id.rental_ok
         ):
-            price = self.product_id.rental_price or 0.0
+            dias = max(self.order_id.rental_dias or 1, 1)
+            price = (self.product_id.rental_price or 0.0) * dias
             company_currency = self.company_id.currency_id
             order_currency = self.currency_id
             if (

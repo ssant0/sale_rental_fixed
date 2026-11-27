@@ -16,10 +16,10 @@ class ProductTemplate(models.Model):
         "Un producto rentable también puede venderse.",
     )
     rental_price = fields.Monetary(
-        string="Tarifa de renta (por evento)",
+        string="Tarifa de renta (por día)",
         currency_field="currency_id",
-        help="Precio fijo por el periodo completo del evento, sin importar su "
-        "duración. En cada cotización se puede ajustar manualmente.",
+        help="Precio por cada día natural de renta. En cada cotización se "
+        "multiplica por los días de renta y puede ajustarse manualmente.",
     )
     rental_income_account_id = fields.Many2one(
         comodel_name="account.account",

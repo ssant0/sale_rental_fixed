@@ -23,6 +23,17 @@ class SaleOrder(models.Model):
     fecha_evento = fields.Date(string="Fecha del evento")
     entrega_dt = fields.Datetime(string="Entrega")
     recoleccion_dt = fields.Datetime(string="Recolección")
+    rental_dias = fields.Integer(
+        string="Días de renta",
+        compute="_compute_rental_dias",
+        store=True,
+        readonly=False,
+        copy=True,
+        help="Días naturales de renta entre Entrega y Recolección, mínimo 1. "
+        "Se recalcula al cambiar las fechas, pero puede ajustarse a mano "
+        "para el presupuesto. El precio de cada línea es la tarifa por día "
+        "multiplicada por este número. No se imprime en el PDF.",
+    )
     domicilio_entrega = fields.Char(
         string="Domicilio de entrega",
         help="Domicilio donde se entrega la renta. Se captura en cada "
@@ -86,6 +97,31 @@ class SaleOrder(models.Model):
                     _("La recolección no puede ser anterior a la entrega.")
                 )
 
+    @api.depends("entrega_dt", "recoleccion_dt")
+    def _compute_rental_dias(self):
+        """Días naturales entre Entrega y Recolección, mínimo 1.
+
+        Al ser `store=True, readonly=False`, una edición manual conserva su
+        valor hasta que cambie una de las dos fechas, que siempre lo
+        recalculan.
+        """
+        for order in self:
+            dias = 1
+            if order.entrega_dt and order.recoleccion_dt:
+                dias = max(
+                    (order.recoleccion_dt.date() - order.entrega_dt.date()).days,
+                    1,
+                )
+            order.rental_dias = dias
+
+    @api.constrains("is_rental", "rental_dias")
+    def _check_rental_dias(self):
+        for order in self.filtered("is_rental"):
+            if order.rental_dias < 1:
+                raise ValidationError(
+                    _("Los días de renta deben ser al menos 1.")
+                )
+
     @api.depends("is_rental", "state", "rental_status", "recoleccion_dt")
     def _compute_rental_is_late(self):
         now = fields.Datetime.now()
@@ -146,9 +182,14 @@ class SaleOrder(models.Model):
                     )
                 )
         res = super().write(vals)
-        if "is_rental" in vals:
-            # Al convertir una cotización, los precios se recalculan: tarifa de
-            # renta en modo renta y precio de venta/tarifario en modo venta.
+        if any(
+            field in vals
+            for field in ("is_rental", "rental_dias", "entrega_dt", "recoleccion_dt")
+        ):
+            # Al convertir una cotización o cambiar los días de renta (de
+            # forma directa o porque cambiaron las fechas), los precios se
+            # recalculan: tarifa por día × días en modo renta y precio de
+            # venta/tarifario en modo venta.
             self.order_line.with_context(
                 force_price_recomputation=True
             )._compute_price_unit()
