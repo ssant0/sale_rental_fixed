@@ -129,6 +129,29 @@ repository.
 - New XML files must be added to the `data` list in `__manifest__.py`; the list
   order is the load order.
 
+## Known pending items
+
+Documented minor findings from the Nov 2026 documentation-vs-code audit.
+None block current use; fix them when the related area is touched.
+
+- **"Own rental quotations" scoping is inherited, not implemented.**
+  `README.md` / `README.es.md` and the comment in
+  `security/rental_security.xml` say **Usuario de rentas** sees only its own
+  rental quotations, but the module defines no `ir.rule`; that scoping comes
+  indirectly from the standard sales rules of the implied
+  `sales_team.group_sale_salesman`. Either add a rental-specific record rule
+  or reword the docs to credit the implied sales group.
+- **Late-alert email wording.** The body of
+  `mail_template_rental_late` in `data/rental_mail_templates.xml` says
+  "sigue sin devolverse", but the alert also fires for rentals never
+  delivered (`rental_status` in `pending`/`active`). Reword to cover both
+  states. Note the templates are `noupdate="1"`: editing the XML only affects
+  fresh installs.
+- **`rental_cancel_reason` is write-only by hand.** The field exists on
+  `sale.order` and shows when `state = 'cancel'`, but no flow sets it and it
+  is not mentioned in the READMEs. Either document it (manual field) or
+  remove it.
+
 ## Conventions
 
 - Keep `version` in `__manifest__.py` at `19.0.x.y.z`; bump it when behavior
