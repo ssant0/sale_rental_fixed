@@ -1,6 +1,6 @@
 {
     "name": "Renta de Productos por Evento",
-    "version": "19.0.1.8.0",
+    "version": "19.0.1.9.0",
     "summary": "Renta de productos por evento, con cotizaciones separadas de venta.",
     "description": """
 Renta de Productos por Evento
@@ -32,12 +32,15 @@ despliegue vive en su propio repositorio.
     "depends": ["sale", "stock", "account", "mail"],
     "data": [
         "security/rental_security.xml",
+        "security/ir.model.access.csv",
         "views/product_views.xml",
         "report/rental_report.xml",
         "views/sale_order_views.xml",
+        "views/subrental_views.xml",
         "views/rental_active_views.xml",
         "views/rental_report_views.xml",
         "views/menus.xml",
+        "data/subrental_sequence.xml",
         "data/rental_mail_templates.xml",
         "data/ir_cron.xml",
     ],

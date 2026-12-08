@@ -80,6 +80,48 @@ class SaleOrder(models.Model):
         help="Detalle interno de las líneas con faltante. Nunca se imprime ni "
         "se envía al cliente.",
     )
+    subrental_ids = fields.One2many(
+        comodel_name="sale.rental.subrental",
+        inverse_name="sale_order_id",
+        string="Órdenes de subarrendamiento",
+        copy=False,
+        help="Órdenes de subarrendamiento ligadas a esta renta. Son de uso "
+        "interno: el cliente nunca las ve.",
+    )
+    subrental_count = fields.Integer(
+        string="Órdenes de subarrendamiento",
+        compute="_compute_subrental_count",
+    )
+
+    @api.depends("subrental_ids")
+    def _compute_subrental_count(self):
+        for order in self:
+            order.subrental_count = len(order.subrental_ids)
+
+    def action_rental_open_subrentals(self):
+        """Acceso interno a las órdenes de subarrendamiento de la renta."""
+        self.ensure_one()
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Órdenes de subarrendamiento"),
+            "res_model": "sale.rental.subrental",
+            "view_mode": "list,form",
+            "domain": [("sale_order_id", "=", self.id)],
+            "context": {"default_sale_order_id": self.id},
+        }
+
+    def action_rental_create_subrental(self):
+        """Abre una orden de subarrendamiento precargada con el faltante."""
+        self.ensure_one()
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Nueva orden de subarrendamiento"),
+            "res_model": "sale.rental.subrental",
+            "view_mode": "form",
+            "views": [(self.env.ref("sale_rental_fixed.view_subrental_form").id, "form")],
+            "target": "current",
+            "context": {"default_sale_order_id": self.id},
+        }
 
     @api.depends("is_rental", "state", "rental_status", "order_line.rental_faltante")
     def _compute_rental_faltante(self):
@@ -465,6 +507,27 @@ class SaleOrder(models.Model):
                 existente - ocupado["traslape"] - reservado_ventas
             )
         return disponible
+
+    def _rental_faltantes_por_producto(self):
+        """Faltante total de cada producto y una línea de renta de referencia.
+
+        Sirve para precargar una orden de subarrendamiento con lo que falta.
+        Devuelve ``{product: {"cantidad": x, "line": línea}}`` con la cantidad
+        en la unidad de medida del producto.
+        """
+        self.ensure_one()
+        faltantes = {}
+        for line in self.order_line:
+            product = line.product_id
+            if not product or not line.rental_faltante or not line.product_uom:
+                continue
+            faltante = faltantes.setdefault(
+                product, {"cantidad": 0.0, "line": line}
+            )
+            faltante["cantidad"] += line.product_uom._compute_quantity(
+                line.rental_faltante, product.uom_id
+            )
+        return faltantes
 
     # ------------------------------------------------------------------
     # Ciclo operativo de la renta

@@ -32,6 +32,10 @@
               parent="menu_rental_root" action="action_rental_quotations"
               sequence="10"/>
 
+    <menuitem id="menu_rental_subrental" name="Órdenes de subarrendamiento"
+              parent="menu_rental_root" action="action_subrental"
+              sequence="12"/>
+
     <menuitem id="menu_rental_active_lines" name="Artículos en renta"
               parent="menu_rental_root" action="action_rental_active_lines"
               sequence="15"/>

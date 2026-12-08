@@ -1,0 +1,5 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_subrental_user,sale.rental.subrental user,model_sale_rental_subrental,group_rental_user,1,1,1,0
+access_subrental_manager,sale.rental.subrental manager,model_sale_rental_subrental,group_rental_manager,1,1,1,1
+access_subrental_line_user,sale.rental.subrental.line user,model_sale_rental_subrental_line,group_rental_user,1,1,1,1
+access_subrental_line_manager,sale.rental.subrental.line manager,model_sale_rental_subrental_line,group_rental_manager,1,1,1,1

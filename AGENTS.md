@@ -57,18 +57,21 @@ repository.
 
 | Path | What matters |
 |---|---|
-| `models/sale_order.py` | `is_rental`, event dates, `rental_dias` (per-day pricing), `rental_status` lifecycle, cron notifications, `write()` overrides |
+| `models/sale_order.py` | `is_rental`, event dates, `rental_dias` (per-day pricing), `rental_status` lifecycle, internal stock-shortage estimate, cron notifications, `write()` overrides |
+| `models/subrental.py` | `sale.rental.subrental` order and lines: supplier, dates, cost per day × days × quantity (internal subleasing) |
 | `models/sale_order_line.py` | `rental_disponible` / `rental_faltante` (internal stock estimate), `_get_display_price` (rental tariff) and `_prepare_invoice_line` (rental income account) |
-| `models/product.py` | `rental_ok`, `rental_price`, `rental_income_account_id` |
+| `models/product.py` | `rental_ok`, `rental_price`, `subrental_cost`, `rental_income_account_id` |
 | `models/stock_picking.py` | `_action_done` → `_sync_rental_status` keeps status consistent when a picking is validated from the native UI |
-| `views/` | order form/header buttons, product "Renta" tab, active-rental list, reports, menus |
+| `views/` | order form/header buttons, product "Renta" tab, subrental order views, active-rental list, reports, menus |
 | `security/rental_security.xml` | rental user/manager groups |
+| `security/ir.model.access.csv` | access rights of the subrental models (the other models inherit access from `sale`) |
 | `report/rental_report.xml` | sale-order PDF inheritance + "Confirmación de renta" report |
-| `data/` | daily cron and mail templates, both `noupdate="1"` |
+| `data/` | daily cron, mail templates and the subrental sequence, all `noupdate="1"` |
 | `i18n/es.po` | header only: source strings are already Spanish |
 | `README.md` | public documentation: install, usage, lifecycle, scope |
 | `LICENSE` | GNU LGPL-3 full text |
 | `.gitignore` | excludes Python/Odoo artifacts, secrets and local agent tooling |
+| `docs/plan-subarrendamiento.md` | internal development plan of the subarrendamiento feature, by phase |
 
 ## Rental rules to preserve
 
@@ -172,4 +175,6 @@ None block current use; fix them when the related area is touched.
   directly in Spanish.
 - Never add client names, domains, emails, credentials or deployment data.
 - `README.md` and `LICENSE` are public-facing: keep the README accurate when
-  behavior changes, and keep the license LGPL-3. `docs/` does not exist yet.
+  behavior changes, and keep the license LGPL-3. `docs/plan-subarrendamiento.md`
+  is the internal development plan of the subarrendamiento feature; keep its
+  phase status current.

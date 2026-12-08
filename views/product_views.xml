@@ -12,6 +12,7 @@
                         <group string="Configuración de renta" name="rental_config">
                             <field name="rental_ok"/>
                             <field name="rental_price" invisible="not rental_ok"/>
+                            <field name="subrental_cost" invisible="not rental_ok"/>
                         </group>
                         <group string="Contabilidad de renta" name="rental_accounting"
                                groups="account.group_account_readonly">
