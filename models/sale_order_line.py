@@ -1,4 +1,5 @@
-from odoo import fields, models
+from odoo import api, fields, models
+from odoo.tools import float_compare
 
 
 class SaleOrderLine(models.Model):
@@ -16,6 +17,65 @@ class SaleOrderLine(models.Model):
     rental_domicilio_entrega = fields.Char(
         related="order_id.domicilio_entrega", string="Domicilio de entrega"
     )
+
+    rental_disponible = fields.Float(
+        string="Disponible",
+        compute="_compute_rental_disponibilidad",
+        digits="Product Unit",
+        help="Existencia estimada para las fechas de la renta: lo que hay en "
+        "el almacén menos lo comprometido en otras rentas y lo reservado "
+        "para ventas. Es informativo y de uso interno; no se imprime.",
+    )
+    rental_faltante = fields.Float(
+        string="Faltante",
+        compute="_compute_rental_disponibilidad",
+        digits="Product Unit",
+        help="Cantidad que no alcanza con inventario propio y podría "
+        "requerir subarrendamiento. Es informativo y de uso interno; no se "
+        "imprime.",
+    )
+
+    @api.depends(
+        "product_id",
+        "product_uom_qty",
+        "product_uom",
+        "display_type",
+        "order_id.is_rental",
+        "order_id.state",
+        "order_id.rental_status",
+        "order_id.entrega_dt",
+        "order_id.recoleccion_dt",
+        "order_id.warehouse_id",
+    )
+    def _compute_rental_disponibilidad(self):
+        """Disponible y faltante de cada línea frente al inventario propio.
+
+        El cálculo se hace por orden (ver `sale.order._rental_disponible_por_producto`)
+        porque descuenta lo comprometido en otras rentas. No está almacenado:
+        se recalcula en cada lectura para reflejar el inventario del momento.
+        """
+        for order in self.order_id:
+            lines = self.filtered(lambda line: line.order_id == order)
+            disponible = order._rental_disponible_por_producto(lines)
+            for line in lines:
+                line.rental_disponible = 0.0
+                line.rental_faltante = 0.0
+                product = line.product_id
+                if product.id not in disponible or not line.product_uom:
+                    continue
+                cantidad = product.uom_id._compute_quantity(
+                    disponible[product.id], line.product_uom
+                )
+                line.rental_disponible = max(cantidad, 0.0)
+                if (
+                    float_compare(
+                        line.product_uom_qty,
+                        cantidad,
+                        precision_rounding=line.product_uom.rounding,
+                    )
+                    > 0
+                ):
+                    line.rental_faltante = line.product_uom_qty - cantidad
 
     def _prepare_invoice_line(self, **optional_values):
         """Aplica la cuenta de ingreso de renta a las líneas facturadas.

@@ -1,6 +1,9 @@
 import logging
 import math
+from collections import defaultdict
 from datetime import timedelta
+
+from markupsafe import Markup
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
@@ -65,6 +68,46 @@ class SaleOrder(models.Model):
     rental_reminder_sent = fields.Boolean(
         string="Recordatorio enviado", copy=False, readonly=True
     )
+    rental_has_faltante = fields.Boolean(
+        string="Posible necesidad de subarrendar",
+        compute="_compute_rental_faltante",
+        help="Hay líneas de la renta cuya cantidad no alcanza con el "
+        "inventario propio estimado.",
+    )
+    rental_faltante_help = fields.Html(
+        string="Faltante de inventario",
+        compute="_compute_rental_faltante",
+        help="Detalle interno de las líneas con faltante. Nunca se imprime ni "
+        "se envía al cliente.",
+    )
+
+    @api.depends("is_rental", "state", "rental_status", "order_line.rental_faltante")
+    def _compute_rental_faltante(self):
+        """Aviso interno de las líneas que no alcanzan con inventario propio."""
+        for order in self:
+            faltantes = order.order_line.filtered(
+                lambda line: line.rental_faltante > 0
+            )
+            order.rental_has_faltante = bool(faltantes)
+            if not faltantes:
+                order.rental_faltante_help = False
+                continue
+            items = "".join(
+                Markup("<li>%s: faltan %s de %s (disponibles %s)</li>")
+                % (
+                    line.product_id.display_name,
+                    "%g" % line.rental_faltante,
+                    "%g" % line.product_uom_qty,
+                    "%g" % line.rental_disponible,
+                )
+                for line in faltantes
+            )
+            order.rental_faltante_help = Markup(
+                "<p><strong>Posible necesidad de subarrendar.</strong> "
+                "El inventario propio no alcanza para:</p><ul>%s</ul>"
+                "<p>Uso interno: esta información nunca se muestra al "
+                "cliente.</p>"
+            ) % Markup(items)
 
     @api.constrains("is_rental", "order_line")
     def _check_rental_lines(self):
@@ -301,6 +344,127 @@ class SaleOrder(models.Model):
             "spacer_mm": max(body_height - signature_mm - gap_mm, 0.0),
             "new_page": True,
         }
+
+    # ------------------------------------------------------------------
+    # Disponibilidad de inventario (uso interno)
+    # ------------------------------------------------------------------
+
+    def _rental_revisa_disponibilidad(self):
+        """True mientras todavía se puede subarrendar para esta renta.
+
+        Aplica a cotizaciones y a rentas confirmadas pendientes de entrega;
+        una vez entregada, la salida ya se hizo y el faltante ya no aplica.
+        """
+        self.ensure_one()
+        return bool(
+            self.is_rental
+            and (
+                self.state in ("draft", "sent")
+                or (self.state == "sale" and self.rental_status == "pending")
+            )
+        )
+
+    def _rental_lineas_con_stock(self, lines=None):
+        """Líneas de producto almacenable, que son las que ocupan inventario."""
+        lines = self.order_line if lines is None else lines
+        return lines.filtered(
+            lambda line: not line.display_type
+            and line.product_id
+            and line.product_id.is_storable
+        )
+
+    def _rental_se_traslapa(self, inicio, fin):
+        """True si el periodo de otra renta se cruza con el de esta renta.
+
+        Dos rentas se cruzan cuando la entrega de una es anterior a la
+        recolección de la otra. Si a esta renta aún le faltan fechas, se toma
+        cualquier otra renta pendiente como comprometida, para no dar por
+        disponible algo que puede hacer falta.
+        """
+        self.ensure_one()
+        if not (self.entrega_dt and self.recoleccion_dt):
+            return True
+        if not (inicio and fin):
+            return True
+        return inicio < self.recoleccion_dt and self.entrega_dt < fin
+
+    def _rental_cantidades_comprometidas(self, products):
+        """Cantidad de cada producto ocupada en otras rentas por entregar.
+
+        Devuelve ``{product_id: {"traslape": x, "total": y}}`` en la unidad de
+        medida del producto. ``traslape`` son las rentas cuyas fechas se cruzan
+        con las de esta; ``total`` incluye todas las pendientes del almacén y
+        sirve para saber cuánto de la reserva del inventario es de rentas.
+        """
+        self.ensure_one()
+        result = {product.id: {"traslape": 0.0, "total": 0.0} for product in products}
+        domain = [
+            ("display_type", "=", False),
+            ("product_id", "in", products.ids),
+            ("order_id.is_rental", "=", True),
+            ("order_id.state", "=", "sale"),
+            ("order_id.rental_status", "=", "pending"),
+        ]
+        if self.id:
+            domain.append(("order_id", "!=", self.id))
+        if self.warehouse_id:
+            domain.append(("order_id.warehouse_id", "=", self.warehouse_id.id))
+        for line in self.env["sale.order.line"].search(domain):
+            cantidad = line.product_uom._compute_quantity(
+                line.product_uom_qty, line.product_id.uom_id
+            )
+            result[line.product_id.id]["total"] += cantidad
+            if self._rental_se_traslapa(
+                line.rental_entrega_dt, line.rental_recoleccion_dt
+            ):
+                result[line.product_id.id]["traslape"] += cantidad
+        return result
+
+    def _rental_disponible_por_producto(self, lines=None):
+        """Existencia propia estimada por producto para las fechas de la renta.
+
+        Para cada producto resta de la existencia del almacén:
+
+        - lo comprometido en otras rentas pendientes cuyas fechas se cruzan
+          con las de esta, esté o no reservado;
+        - lo reservado para ventas, es decir, la reserva del inventario que no
+          pertenece a rentas pendientes ni a la propia orden.
+
+        Lo reservado para otras rentas con fechas distintas no se descuenta:
+        esos bienes ya habrán regresado cuando llegue esta renta.
+
+        Devuelve ``{product_id: cantidad}`` en la unidad de medida del
+        producto. Está vacío cuando la renta ya no requiere revisión.
+        """
+        self.ensure_one()
+        lines = self._rental_lineas_con_stock(lines)
+        products = lines.product_id
+        if not products or not self._rental_revisa_disponibilidad():
+            return {}
+        comprometido = self._rental_cantidades_comprometidas(products)
+
+        # La reserva de la propia orden no es un faltante: se descuenta de la
+        # reserva total para no restarla dos veces.
+        propio = defaultdict(float)
+        for move in self.order_line.move_ids.filtered(
+            lambda m: m.state == "assigned" and m.product_id in products
+        ):
+            propio[move.product_id.id] += move.product_uom_qty
+
+        ubicacion = {"warehouse": self.warehouse_id.id} if self.warehouse_id else {}
+        disponible = {}
+        for product in products:
+            stock = product.with_company(self.company_id).with_context(**ubicacion)
+            existente = stock.qty_available
+            reservado = max(existente - stock.free_qty, 0.0)
+            ocupado = comprometido[product.id]
+            reservado_ventas = max(
+                reservado - ocupado["total"] - propio[product.id], 0.0
+            )
+            disponible[product.id] = (
+                existente - ocupado["traslape"] - reservado_ventas
+            )
+        return disponible
 
     # ------------------------------------------------------------------
     # Ciclo operativo de la renta

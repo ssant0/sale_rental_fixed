@@ -58,7 +58,7 @@ repository.
 | Path | What matters |
 |---|---|
 | `models/sale_order.py` | `is_rental`, event dates, `rental_dias` (per-day pricing), `rental_status` lifecycle, cron notifications, `write()` overrides |
-| `models/sale_order_line.py` | `_get_display_price` (rental tariff) and `_prepare_invoice_line` (rental income account) |
+| `models/sale_order_line.py` | `rental_disponible` / `rental_faltante` (internal stock estimate), `_get_display_price` (rental tariff) and `_prepare_invoice_line` (rental income account) |
 | `models/product.py` | `rental_ok`, `rental_price`, `rental_income_account_id` |
 | `models/stock_picking.py` | `_action_done` → `_sync_rental_status` keeps status consistent when a picking is validated from the native UI |
 | `views/` | order form/header buttons, product "Renta" tab, active-rental list, reports, menus |
