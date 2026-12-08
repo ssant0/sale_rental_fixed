@@ -5,7 +5,7 @@
 Per-day product rentals for events in Odoo 19, kept separate from regular sales quotations.
 
 ![Odoo](https://img.shields.io/badge/Odoo-19.0-875A7B?logo=odoo&logoColor=white)
-![Version](https://img.shields.io/badge/version-19.0.1.6.0-green)
+![Version](https://img.shields.io/badge/version-19.0.1.8.0-green)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white)
 ![License](https://img.shields.io/badge/license-LGPL--3-blue)
 ![Tests](https://img.shields.io/badge/tests-manual-lightgrey)
@@ -106,6 +106,8 @@ Deployment settings come from the standard Odoo configuration file:
 
 3. **Confirm the order.** Confirmation requires the three dates and the delivery address, and the collection must not precede delivery. The rental days (**Días de renta**) are computed as the calendar-day difference between Entrega and Recolección, minimum 1, and stay editable on the order form; each line's price is the per-day tariff multiplied by those days, and remains editable.
 
+   While the quotation is a draft — and until a confirmed rental is delivered — the order shows an internal warning **Posible necesidad de subarrendar** when a line asks for more units than the estimated stock for the rental dates. Each line shows *Disponible* (estimated stock) and *Faltante* (shortage). The estimate is the on-hand quantity of the order's warehouse, minus the quantity committed in other confirmed rentals whose dates overlap this one and the quantity reserved for regular sales. It covers storable products only, is informational (nothing is blocked) and never appears on PDFs or reaches the customer.
+
 4. **Run the rental** from the order header:
    - **Entregar** — validates the outgoing stock pickings and moves the rental to *Activo*.
    - **Devolver** — creates and validates the return picking, moving the rental to *Devuelto*.
@@ -189,6 +191,7 @@ Rules enforced by the module:
 - Collection cannot be earlier than delivery.
 - The price is the product's **per-day tariff** (`rental_price`) multiplied by the rental days (`rental_dias`), converted to the order currency when they differ. `rental_dias` is the calendar-day difference between Entrega and Recolección, minimum 1; it is editable on the order form, is recomputed whenever the dates change, and never appears on PDFs. Line prices remain editable and are recalculated whenever the days or the dates change.
 - Deliver and return create **real stock moves** (outgoing and incoming).
+- Rental lines show an estimated *Disponible* and a *Faltante* against own stock, as an internal hint to sublease what is missing. The estimate is recomputed on every read and is never printed.
 - `rental_is_late` is a non-stored computed field with a hand-written search method, so it works in filters and report domains.
 - Only the exact lifecycle transitions above are accepted; the form buttons are hidden when the action is not applicable.
 
@@ -198,10 +201,10 @@ Rules enforced by the module:
 |---|---|
 | `__manifest__.py` | Manifest: metadata, dependencies and ordered data files (also holds the long description) |
 | `models/product.py` | `rental_ok`, `rental_price`, `rental_income_account_id` |
-| `models/sale_order.py` | `is_rental`, event dates, `rental_dias`, `rental_status` lifecycle, constraints, cron notifications, `write()` overrides |
-| `models/sale_order_line.py` | Rental tariff in `_get_display_price`, rental account in `_prepare_invoice_line` |
+| `models/sale_order.py` | `is_rental`, event dates, `rental_dias`, `rental_status` lifecycle, constraints, stock availability estimate for rental lines, cron notifications, `write()` overrides |
+| `models/sale_order_line.py` | `rental_disponible` / `rental_faltante`, rental tariff in `_get_display_price`, rental account in `_prepare_invoice_line` |
 | `models/stock_picking.py` | `_action_done` → `_sync_rental_status` keeps status aligned when a picking is validated natively |
-| `views/sale_order_views.xml` | Rental fields and lifecycle buttons on the sale order form |
+| `views/sale_order_views.xml` | Rental fields, stock shortage warning and lifecycle buttons on the sale order form |
 | `views/product_views.xml` | **Renta** tab on the product form |
 | `views/rental_active_views.xml` | "Artículos en renta" list and search |
 | `views/rental_report_views.xml` | Active/late rental lists, income pivot and graph, report actions |

@@ -17,6 +17,14 @@
                 <field name="rental_status" widget="badge" invisible="not is_rental or state != 'sale'"/>
                 <field name="rental_cancel_reason" invisible="state != 'cancel'"/>
             </xpath>
+            <!-- Aviso interno de faltante de inventario: nunca se imprime. -->
+            <xpath expr="//sheet" position="before">
+                <div class="alert alert-warning" role="alert"
+                     invisible="not is_rental or not rental_has_faltante">
+                    <field name="rental_has_faltante" invisible="1"/>
+                    <field name="rental_faltante_help" nolabel="1" readonly="1"/>
+                </div>
+            </xpath>
             <xpath expr="//header" position="inside">
                 <button name="action_rental_deliver" type="object" string="Entregar"
                         class="btn-primary"
@@ -28,6 +36,13 @@
                 <button name="%(sale_rental_fixed.action_report_rental_order)d" type="action"
                         string="Confirmación de renta"
                         invisible="not is_rental or state not in ['sale', 'done']"/>
+            </xpath>
+            <xpath expr="//field[@name='order_line']/list" position="attributes">
+                <attribute name="decoration-warning">rental_faltante &gt; 0</attribute>
+            </xpath>
+            <xpath expr="//field[@name='order_line']/list/field[@name='product_uom_qty']" position="after">
+                <field name="rental_disponible" column_invisible="not parent.is_rental"/>
+                <field name="rental_faltante" column_invisible="not parent.is_rental"/>
             </xpath>
         </field>
     </record>
