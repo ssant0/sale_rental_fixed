@@ -1,5 +1,9 @@
+import logging
+
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
+
+_logger = logging.getLogger(__name__)
 
 
 class SaleRentalSubrental(models.Model):
@@ -97,7 +101,38 @@ class SaleRentalSubrental(models.Model):
         required=True,
         default=lambda self: self.env.company,
     )
+    warehouse_id = fields.Many2one(
+        comodel_name="stock.warehouse",
+        string="Almacén",
+        required=True,
+        check_company=True,
+        domain="[('company_id', '=', company_id)]",
+        help="Almacén donde entran los bienes subarrendados y desde donde se "
+        "devuelven al proveedor.",
+    )
+    picking_ids = fields.One2many(
+        comodel_name="stock.picking",
+        inverse_name="subrental_id",
+        string="Movimientos de inventario",
+        copy=False,
+        help="Entrada del proveedor y devolución al proveedor.",
+    )
+    picking_count = fields.Integer(
+        string="Movimientos",
+        compute="_compute_picking_count",
+    )
     nota = fields.Text(string="Notas internas")
+
+    @api.depends("picking_ids")
+    def _compute_picking_count(self):
+        for order in self:
+            order.picking_count = len(order.picking_ids)
+
+    @api.onchange("company_id")
+    def _onchange_company_id(self):
+        self.warehouse_id = self.env["stock.warehouse"].search(
+            [("company_id", "=", self.company_id.id)], limit=1
+        )
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -164,6 +199,10 @@ class SaleRentalSubrental(models.Model):
         )
         if not order.exists() or not order.is_rental:
             return res
+        if "company_id" in fields_list and order.company_id:
+            res["company_id"] = order.company_id.id
+        if "warehouse_id" in fields_list and order.warehouse_id:
+            res["warehouse_id"] = order.warehouse_id.id
         if "fecha_recepcion" in fields_list and order.entrega_dt:
             res["fecha_recepcion"] = fields.Datetime.context_timestamp(
                 order, order.entrega_dt
@@ -196,6 +235,158 @@ class SaleRentalSubrental(models.Model):
                 )
             order.state = "cancel"
         return True
+
+    # ------------------------------------------------------------------
+    # Inventario
+    # ------------------------------------------------------------------
+
+    def action_ver_movimientos(self):
+        self.ensure_one()
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Movimientos de inventario"),
+            "res_model": "stock.picking",
+            "view_mode": "list,form",
+            "domain": [("subrental_id", "=", self.id)],
+        }
+
+    def action_recibir(self):
+        """Recibe los bienes del proveedor: entran al inventario propio."""
+        self.ensure_one()
+        if self.state != "draft":
+            raise UserError(_("Solo se puede recibir una orden en borrador."))
+        picking = self._subrental_movimiento_pendiente(entrada=True)
+        if not picking:
+            picking = self._subrental_crear_movimiento(entrada=True)
+        if self._subrental_validar_movimiento(picking):
+            return True
+        return self._subrental_aviso_pendiente(picking)
+
+    def action_devolver(self):
+        """Devuelve los bienes al proveedor: salen del inventario propio."""
+        self.ensure_one()
+        if self.state != "received":
+            raise UserError(
+                _("Solo se puede devolver al proveedor una orden recibida.")
+            )
+        picking = self._subrental_movimiento_pendiente(entrada=False)
+        if not picking:
+            picking = self._subrental_crear_movimiento(entrada=False)
+        if self._subrental_validar_movimiento(picking):
+            return True
+        return self._subrental_aviso_pendiente(picking)
+
+    def _subrental_movimiento_pendiente(self, entrada):
+        """Movimiento de la orden que todavía no se valida ni se cancela."""
+        self.ensure_one()
+        return self.picking_ids.filtered(
+            lambda p: p.state not in ("done", "cancel")
+            and (p.location_id.usage == "supplier") == entrada
+        )[:1]
+
+    def _subrental_crear_movimiento(self, entrada):
+        """Crea la entrada del proveedor o la devolución al proveedor.
+
+        Las ubicaciones van explícitas entre Proveedores y el almacén, así el
+        movimiento no depende de que el almacén reciba en varios pasos. El
+        movimiento no se liga a la orden de venta: el cliente no debe verlo.
+        """
+        self.ensure_one()
+        almacen = self.warehouse_id.lot_stock_id
+        proveedor = (
+            self.warehouse_id.in_type_id.default_location_src_id
+            or self.env.ref("stock.stock_location_suppliers")
+        )
+        origen, destino = (
+            (proveedor, almacen) if entrada else (almacen, proveedor)
+        )
+        movimientos = []
+        for line in self.line_ids:
+            movimientos.append(
+                (
+                    0,
+                    0,
+                    {
+                        "name": line.product_id.display_name,
+                        "product_id": line.product_id.id,
+                        "product_uom_qty": line.product_uom_qty,
+                        "product_uom": line.product_uom.id,
+                        "location_id": origen.id,
+                        "location_dest_id": destino.id,
+                    },
+                )
+            )
+        return self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.warehouse_id.in_type_id.id,
+                "location_id": origen.id,
+                "location_dest_id": destino.id,
+                "partner_id": self.partner_id.id,
+                "origin": self.name,
+                "subrental_id": self.id,
+                "move_ids": movimientos,
+            }
+        )
+
+    def _subrental_validar_movimiento(self, picking):
+        """Valida el movimiento con toda la cantidad; False si queda pendiente.
+
+        El movimiento queda pendiente cuando le falta información que solo se
+        captura en Inventario (por ejemplo el número de serie) o cuando no hay
+        existencia que sacar. Al validarlo a mano, la orden se actualiza sola
+        (ver `stock.picking._action_done`).
+        """
+        picking.action_assign()
+        if picking.move_ids.filtered(
+            lambda move: move.state not in ("assigned", "done")
+        ):
+            return False
+        for move in picking.move_ids.filtered(lambda move: move.state != "done"):
+            move.quantity = move.product_uom_qty
+            move.picked = True
+        try:
+            result = picking.with_context(skip_backorder=True).button_validate()
+        except UserError as exc:
+            _logger.info(
+                "Movimiento de subarrendamiento %s pendiente de validación: %s",
+                picking.name,
+                exc,
+            )
+            return False
+        return not isinstance(result, dict) and picking.state == "done"
+
+    def _subrental_aviso_pendiente(self, picking):
+        self.ensure_one()
+        return {
+            "type": "ir.actions.client",
+            "tag": "display_notification",
+            "params": {
+                "title": _("Movimiento pendiente"),
+                "message": _(
+                    "El movimiento %(movimiento)s no se pudo validar "
+                    "automáticamente. Complétalo y valídalo desde Inventario; "
+                    "la orden se actualizará al validarlo.",
+                    movimiento=picking.name,
+                ),
+                "type": "warning",
+                "sticky": True,
+            },
+        }
+
+    def _subrental_sincronizar_estado(self):
+        """Actualiza la orden a partir de sus movimientos validados."""
+        for order in self:
+            validados = order.picking_ids.filtered(lambda p: p.state == "done")
+            if validados.filtered(
+                lambda p: p.location_dest_id.usage == "supplier"
+            ):
+                if order.state == "received":
+                    order.state = "returned"
+            elif validados.filtered(
+                lambda p: p.location_id.usage == "supplier"
+            ):
+                if order.state == "draft":
+                    order.state = "received"
 
 
 class SaleRentalSubrentalLine(models.Model):

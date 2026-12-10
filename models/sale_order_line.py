@@ -46,6 +46,7 @@ class SaleOrderLine(models.Model):
         "order_id.entrega_dt",
         "order_id.recoleccion_dt",
         "order_id.warehouse_id",
+        "order_id.subrental_ids.state",
     )
     def _compute_rental_disponibilidad(self):
         """Disponible y faltante de cada línea frente al inventario propio.

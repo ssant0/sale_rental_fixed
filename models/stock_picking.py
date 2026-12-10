@@ -4,15 +4,28 @@ from odoo import models
 class StockPicking(models.Model):
     _inherit = "stock.picking"
 
+    subrental_id = fields.Many2one(
+        comodel_name="sale.rental.subrental",
+        string="Orden de subarrendamiento",
+        ondelete="set null",
+        copy=False,
+        index=True,
+        readonly=True,
+        help="Orden de subarrendamiento que generó este movimiento. Es de uso "
+        "interno: el movimiento no se liga a la orden de venta del cliente.",
+    )
+
     def _action_done(self, *args, **kwargs):
-        """Sincroniza el estado de la renta al validar el picking.
+        """Sincroniza la renta y el subarrendamiento al validar el picking.
 
         La entrega y la devolución pueden validarse desde el botón de la
         cotización o desde el picking estándar (icono del camión). Este hook
-        mantiene ambos caminos conectados con `rental_status`.
+        mantiene ambos caminos conectados con `rental_status`, y hace lo mismo
+        con el estado de las órdenes de subarrendamiento.
         """
         res = super()._action_done(*args, **kwargs)
         self._sync_rental_status()
+        self.subrental_id._subrental_sincronizar_estado()
         return res
 
     def _sync_rental_status(self):

@@ -5,7 +5,7 @@
 Renta de productos por día para eventos en Odoo 19, separada de las cotizaciones de venta normales.
 
 ![Odoo](https://img.shields.io/badge/Odoo-19.0-875A7B?logo=odoo&logoColor=white)
-![Version](https://img.shields.io/badge/version-19.0.1.9.0-green)
+![Version](https://img.shields.io/badge/version-19.0.1.10.0-green)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white)
 ![License](https://img.shields.io/badge/license-LGPL--3-blue)
 ![Tests](https://img.shields.io/badge/tests-manual-lightgrey)
@@ -106,7 +106,7 @@ La configuración del despliegue proviene del archivo de configuración estánda
 
 3. **Confirma la orden.** La confirmación requiere las tres fechas y el domicilio de entrega, y que la recolección no sea anterior a la entrega. Los **Días de renta** se calculan como la diferencia de días naturales entre Entrega y Recolección, mínimo 1, y permanecen editables en el formulario de la orden; el precio de cada línea es la tarifa por día multiplicada por esos días, y sigue siendo editable.
 
-   Mientras la cotización sea borrador —y hasta que se entrega una renta confirmada— la orden muestra un aviso interno **Posible necesidad de subarrendar** cuando una línea pide más unidades de las que hay, según la existencia estimada para las fechas de la renta. Cada línea muestra *Disponible* (existencia estimada) y *Faltante*. La estimación toma la existencia del almacén de la orden y le resta lo comprometido en otras rentas confirmadas cuyas fechas se cruzan con las de esta, y lo reservado para ventas normales. Solo aplica a productos almacenables, es informativo (no bloquea nada) y nunca aparece en los PDF ni llega al cliente.
+   Mientras la cotización sea borrador —y hasta que se entrega una renta confirmada— la orden muestra un aviso interno **Posible necesidad de subarrendar** cuando una línea pide más unidades de las que hay, según la existencia estimada para las fechas de la renta. Cada línea muestra *Disponible* (existencia estimada) y *Faltante*. La estimación toma la existencia del almacén de la orden y le resta lo comprometido en otras rentas confirmadas cuyas fechas se cruzan con las de esta y lo reservado para ventas normales, y le suma lo pedido en órdenes de subarrendamiento en borrador ligadas a la cotización. Solo aplica a productos almacenables, es informativo (no bloquea nada) y nunca aparece en los PDF ni llega al cliente.
 
 4. **Ejecuta la renta** desde el encabezado de la orden:
    - **Entregar** — valida las salidas de inventario y pasa la renta a *Activo*.
@@ -188,7 +188,7 @@ Reglas que aplica el módulo:
 - Las cotizaciones de renta solo aceptan productos marcados como rentables; la confirmación requiere fecha del evento, entrega, recolección y domicilio de entrega.
 - El domicilio de entrega (`domicilio_entrega`) se captura en cada cotización porque un mismo cliente puede recibir rentas en domicilios distintos; es independiente de la dirección del contacto y de la facturación.
 - Los PDF de renta (cotización y orden confirmada) imprimen solo el nombre y el RFC del cliente, nunca el domicilio del contacto; la dirección operativa es el domicilio de entrega.
-- El subarrendamiento es interno. Cuando el inventario propio no alcanza, una **orden de subarrendamiento** (**Rentas → Órdenes de subarrendamiento**, o el botón **Crear orden de subarrendamiento** del aviso de faltante) registra el proveedor, las fechas de recepción y devolución y un costo por día por producto. Los datos de subarrendamiento nunca aparecen en los PDF, en el chatter de la orden ni en el portal del cliente.
+- El subarrendamiento es interno. Cuando el inventario propio no alcanza, una **orden de subarrendamiento** (**Rentas → Órdenes de subarrendamiento**, o el botón **Crear orden de subarrendamiento** del aviso de faltante) registra el proveedor, las fechas de recepción y devolución y un costo por día por producto. **Recibir** incorpora los bienes al almacén de la orden con un movimiento real de inventario, y **Devolver al proveedor** los saca cuando la renta ya los regresó. Si una transferencia no se puede validar automáticamente (por ejemplo, necesita números de serie o no hay existencia que devolver), queda pendiente en **Inventario** y la orden se actualiza al validarla ahí. Los datos de subarrendamiento nunca aparecen en los PDF, en el chatter de la orden ni en el portal del cliente.
 - La recolección no puede ser anterior a la entrega.
 - El precio es la **tarifa por día** del producto (`rental_price`) multiplicada por los días de renta (`rental_dias`), convertida a la moneda de la orden cuando difieren. `rental_dias` es la diferencia de días naturales entre Entrega y Recolección, mínimo 1; es editable en el formulario de la orden, se recalcula al cambiar las fechas y nunca aparece en los PDF. Los precios de línea siguen siendo editables y se recalculan al cambiar los días o las fechas.
 - Entregar y devolver crean **movimientos reales de inventario** (salida y entrada).
@@ -204,7 +204,8 @@ Reglas que aplica el módulo:
 | `models/product.py` | `rental_ok`, `rental_price`, `rental_income_account_id` |
 | `models/sale_order.py` | `is_rental`, fechas del evento, `rental_dias`, ciclo `rental_status`, restricciones, estimación de existencia para líneas de renta, notificaciones del cron, sobrescrituras de `write()` |
 | `models/sale_order_line.py` | `rental_disponible` / `rental_faltante`, tarifa de renta en `_get_display_price`, cuenta de renta en `_prepare_invoice_line` |
-| `models/subrental.py` | Orden `sale.rental.subrental` y sus líneas: proveedor, fechas, costo por día × días × cantidad |
+| `models/subrental.py` | Orden `sale.rental.subrental` y sus líneas: proveedor, fechas, costo por día × días × cantidad, movimientos de recepción y devolución |
+| `models/stock_picking.py` | `_action_done` mantiene alineados el estado de la renta y el de la orden de subarrendamiento cuando una transferencia se valida de forma nativa |
 | `models/stock_picking.py` | `_action_done` → `_sync_rental_status` mantiene el estado alineado cuando una transferencia se valida de forma nativa |
 | `views/sale_order_views.xml` | Campos de renta, aviso de faltante de inventario y botones del ciclo de vida en el formulario de la orden de venta |
 | `views/product_views.xml` | Pestaña **Renta** en el formulario del producto |
