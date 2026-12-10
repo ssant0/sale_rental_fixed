@@ -5,7 +5,7 @@
 Per-day product rentals for events in Odoo 19, kept separate from regular sales quotations.
 
 ![Odoo](https://img.shields.io/badge/Odoo-19.0-875A7B?logo=odoo&logoColor=white)
-![Version](https://img.shields.io/badge/version-19.0.1.8.0-green)
+![Version](https://img.shields.io/badge/version-19.0.1.9.0-green)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white)
 ![License](https://img.shields.io/badge/license-LGPL--3-blue)
 ![Tests](https://img.shields.io/badge/tests-manual-lightgrey)
@@ -188,6 +188,7 @@ Rules enforced by the module:
 - Rental quotations only accept products marked as rentable; confirmation requires event, delivery and collection dates plus the delivery address.
 - The delivery address (`domicilio_entrega`) is typed on each quotation because the same customer may receive rentals at different addresses; it is independent from the contact's address and from invoicing.
 - Rental PDFs (quotation and confirmed order) print only the customer's name and RFC, never the contact's address; the operational address is the delivery address.
+- Subleasing is internal. When own stock is not enough, a **subrental order** (**Rentas → Órdenes de subarrendamiento**, or the **Crear orden de subarrendamiento** button on the stock-shortage warning) records the supplier, the receipt and return dates and a cost per day for each product. Subarrendamiento data never appears on PDFs, in the order chatter or in the customer portal.
 - Collection cannot be earlier than delivery.
 - The price is the product's **per-day tariff** (`rental_price`) multiplied by the rental days (`rental_dias`), converted to the order currency when they differ. `rental_dias` is the calendar-day difference between Entrega and Recolección, minimum 1; it is editable on the order form, is recomputed whenever the dates change, and never appears on PDFs. Line prices remain editable and are recalculated whenever the days or the dates change.
 - Deliver and return create **real stock moves** (outgoing and incoming).
@@ -203,12 +204,14 @@ Rules enforced by the module:
 | `models/product.py` | `rental_ok`, `rental_price`, `rental_income_account_id` |
 | `models/sale_order.py` | `is_rental`, event dates, `rental_dias`, `rental_status` lifecycle, constraints, stock availability estimate for rental lines, cron notifications, `write()` overrides |
 | `models/sale_order_line.py` | `rental_disponible` / `rental_faltante`, rental tariff in `_get_display_price`, rental account in `_prepare_invoice_line` |
+| `models/subrental.py` | `sale.rental.subrental` order and lines: supplier, dates, cost per day × days × quantity |
 | `models/stock_picking.py` | `_action_done` → `_sync_rental_status` keeps status aligned when a picking is validated natively |
 | `views/sale_order_views.xml` | Rental fields, stock shortage warning and lifecycle buttons on the sale order form |
 | `views/product_views.xml` | **Renta** tab on the product form |
 | `views/rental_active_views.xml` | "Artículos en renta" list and search |
 | `views/rental_report_views.xml` | Active/late rental lists, income pivot and graph, report actions |
 | `views/menus.xml` | **Rentas** menu and its actions |
+| `views/subrental_views.xml` | Subrental order list, form and search |
 | `security/rental_security.xml` | Rental user and manager groups (Odoo 19 privilege-based) |
 | `report/rental_report.xml` | Sale order PDF extension and the **Confirmación de renta** report |
 | `data/ir_cron.xml` | Daily notification cron (`noupdate="1"`) |

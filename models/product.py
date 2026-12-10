@@ -21,6 +21,13 @@ class ProductTemplate(models.Model):
         help="Precio por cada día natural de renta. En cada cotización se "
         "multiplica por los días de renta y puede ajustarse manualmente.",
     )
+    subrental_cost = fields.Monetary(
+        string="Costo de subarrendamiento (por día)",
+        currency_field="currency_id",
+        help="Costo por día de rentar este bien a un proveedor cuando no hay "
+        "inventario suficiente. Se propone como costo de las órdenes de "
+        "subarrendamiento.",
+    )
     rental_income_account_id = fields.Many2one(
         comodel_name="account.account",
         string="Cuenta de ingreso de renta",

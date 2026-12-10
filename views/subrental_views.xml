@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_subrental_list" model="ir.ui.view">
+        <field name="name">sale.rental.subrental.list</field>
+        <field name="model">sale.rental.subrental</field>
+        <field name="arch" type="xml">
+            <list string="Órdenes de subarrendamiento"
+                  decoration-muted="state in ('returned', 'cancel')">
+                <field name="name"/>
+                <field name="partner_id"/>
+                <field name="sale_order_id" optional="show"/>
+                <field name="fecha_recepcion"/>
+                <field name="fecha_devolucion"/>
+                <field name="dias" optional="hide"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'returned'"
+                       decoration-info="state == 'received'"/>
+                <field name="costo_total" sum="Costo total"/>
+                <field name="currency_id" column_invisible="1"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_subrental_form" model="ir.ui.view">
+        <field name="name">sale.rental.subrental.form</field>
+        <field name="model">sale.rental.subrental</field>
+        <field name="arch" type="xml">
+            <form string="Orden de subarrendamiento">
+                <header>
+                    <button name="action_cancelar" type="object" string="Cancelar"
+                            invisible="state != 'draft'"
+                            confirm="¿Cancelar esta orden de subarrendamiento?"/>
+                    <field name="state" widget="statusbar"
+                           statusbar_visible="draft,received,returned"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="name" readonly="1"/></h1>
+                    </div>
+                    <group>
+                        <group name="principal">
+                            <field name="partner_id"
+                                   placeholder="Proveedor al que se le rentan los bienes"/>
+                            <field name="sale_order_id"/>
+                            <field name="fecha_recepcion"/>
+                            <field name="fecha_devolucion"/>
+                            <field name="dias"/>
+                        </group>
+                        <group name="costo">
+                            <field name="costo_total"/>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="create_uid" readonly="1"/>
+                            <field name="create_date" readonly="1"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Artículos" name="articulos">
+                            <field name="line_ids">
+                                <list editable="bottom">
+                                    <field name="product_id"/>
+                                    <field name="product_uom_qty"/>
+                                    <field name="product_uom"/>
+                                    <field name="costo_dia"/>
+                                    <field name="dias" optional="hide"/>
+                                    <field name="costo_subtotal" sum="Costo total"/>
+                                    <field name="currency_id" column_invisible="1"/>
+                                    <field name="sale_order_line_id" column_invisible="1"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Notas internas" name="notas">
+                            <field name="nota" placeholder="Notas de uso interno…"/>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_subrental_search" model="ir.ui.view">
+        <field name="name">sale.rental.subrental.search</field>
+        <field name="model">sale.rental.subrental</field>
+        <field name="arch" type="xml">
+            <search string="Órdenes de subarrendamiento">
+                <field name="name"/>
+                <field name="partner_id"/>
+                <field name="sale_order_id"/>
+                <field name="line_ids" string="Producto"
+                       filter_domain="[('line_ids.product_id', 'ilike', self)]"/>
+                <filter name="filter_por_devolver" string="Por devolver al proveedor"
+                        domain="[('state', 'in', ['draft', 'received'])]"/>
+                <filter name="filter_vencidas" string="Vencidas"
+                        domain="[('state', 'in', ['draft', 'received']), ('fecha_devolucion', '&lt;', context_today().strftime('%Y-%m-%d'))]"/>
+                <separator/>
+                <filter name="filter_borrador" string="Borrador"
+                        domain="[('state', '=', 'draft')]"/>
+                <filter name="filter_recibidas" string="Recibidas"
+                        domain="[('state', '=', 'received')]"/>
+                <filter name="filter_devueltas" string="Devueltas"
+                        domain="[('state', '=', 'returned')]"/>
+                <group>
+                    <filter name="group_partner" string="Subarrendador"
+                            context="{'group_by': 'partner_id'}"/>
+                    <filter name="group_state" string="Estado"
+                            context="{'group_by': 'state'}"/>
+                    <filter name="group_renta" string="Renta de origen"
+                            context="{'group_by': 'sale_order_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_subrental" model="ir.actions.act_window">
+        <field name="name">Órdenes de subarrendamiento</field>
+        <field name="res_model">sale.rental.subrental</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+</odoo>

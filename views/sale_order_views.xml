@@ -23,7 +23,16 @@
                      invisible="not is_rental or not rental_has_faltante">
                     <field name="rental_has_faltante" invisible="1"/>
                     <field name="rental_faltante_help" nolabel="1" readonly="1"/>
+                    <button name="action_rental_create_subrental" type="object"
+                            string="Crear orden de subarrendamiento" class="btn-primary"/>
                 </div>
+            </xpath>
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_rental_open_subrentals" type="object"
+                        class="oe_stat_button" icon="fa-exchange"
+                        invisible="not is_rental or subrental_count == 0">
+                    <field name="subrental_count" widget="statinfo" string="Subarrendos"/>
+                </button>
             </xpath>
             <xpath expr="//header" position="inside">
                 <button name="action_rental_deliver" type="object" string="Entregar"
