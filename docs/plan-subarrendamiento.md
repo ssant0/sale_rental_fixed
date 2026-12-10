@@ -56,7 +56,7 @@ El cliente nunca debe enterarse de que algo se subarrendó.
 - Columnas Disponible y Faltante en las líneas de la cotización.
 - Solo aplica a productos almacenables.
 
-### Fase 2 — Orden de subarrendamiento
+### Fase 2 — Orden de subarrendamiento (terminada)
 
 - Modelo nuevo `sale.rental.subrental` con líneas.
 - Campos: proveedor, renta de origen, fecha de recepción, fecha de devolución
