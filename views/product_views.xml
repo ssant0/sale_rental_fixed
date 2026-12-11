@@ -17,6 +17,7 @@
                         <group string="Contabilidad de renta" name="rental_accounting"
                                groups="account.group_account_readonly">
                             <field name="rental_income_account_id" invisible="not rental_ok"/>
+                            <field name="subrental_expense_account_id" invisible="not rental_ok"/>
                         </group>
                     </group>
                 </page>

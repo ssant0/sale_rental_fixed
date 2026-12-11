@@ -1,7 +1,7 @@
 import logging
 
 from odoo import _, api, fields, models
-from odoo.exceptions import UserError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 
 _logger = logging.getLogger(__name__)
 
@@ -122,6 +122,59 @@ class SaleRentalSubrental(models.Model):
         compute="_compute_picking_count",
     )
     nota = fields.Text(string="Notas internas")
+    invoice_ids = fields.Many2many(
+        comodel_name="account.move",
+        string="Facturas de proveedor",
+        compute="_compute_invoice_ids",
+        help="Facturas de proveedor generadas desde esta orden para pagar el "
+        "subarrendamiento.",
+    )
+    invoice_count = fields.Integer(
+        string="Facturas",
+        compute="_compute_invoice_ids",
+    )
+    payment_state = fields.Selection(
+        selection=[
+            ("not_paid", "No pagado"),
+            ("partial", "Parcialmente pagado"),
+            ("in_payment", "En proceso de pago"),
+            ("paid", "Pagado"),
+            ("reversed", "Revertido"),
+        ],
+        string="Estado del pago",
+        compute="_compute_payment_state",
+        help="Estado de pago de las facturas de proveedor de la orden. El pago "
+        "se registra en la factura.",
+    )
+
+    def _compute_invoice_ids(self):
+        # Se lee con sudo para que el formulario no falle en usuarios de rentas
+        # sin acceso a Contabilidad.
+        AccountMove = self.env["account.move"].sudo()
+        for order in self:
+            lines = order.line_ids.ids
+            invoices = AccountMove
+            if lines:
+                invoices = AccountMove.search(
+                    [("line_ids.subrental_line_id", "in", lines)]
+                )
+            order.invoice_ids = invoices
+            order.invoice_count = len(invoices)
+
+    @api.depends("invoice_ids", "invoice_ids.payment_state")
+    def _compute_payment_state(self):
+        for order in self:
+            estados = set(order.invoice_ids.mapped("payment_state"))
+            if not estados:
+                order.payment_state = False
+            elif "not_paid" in estados:
+                order.payment_state = "not_paid"
+            elif "partial" in estados:
+                order.payment_state = "partial"
+            elif "reversed" in estados:
+                order.payment_state = "reversed"
+            else:
+                order.payment_state = "paid"
 
     @api.depends("picking_ids")
     def _compute_picking_count(self):
@@ -235,6 +288,67 @@ class SaleRentalSubrental(models.Model):
                 )
             order.state = "cancel"
         return True
+
+    # ------------------------------------------------------------------
+    # Factura de proveedor
+    # ------------------------------------------------------------------
+
+    def action_ver_facturas(self):
+        self.ensure_one()
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Facturas de proveedor"),
+            "res_model": "account.move",
+            "view_mode": "list,form",
+            "domain": [("line_ids.subrental_line_id", "in", self.line_ids.ids)],
+        }
+
+    def action_crear_factura(self):
+        """Genera la factura de proveedor del subarrendamiento.
+
+        La factura toma una copia del costo de los artículos en este momento;
+        si después cambia el costo de la orden, la factura no se actualiza.
+        Los impuestos y la cuenta de gasto son los del producto, y se ajustan
+        en la propia factura. El pago se registra en la factura con el botón
+        nativo *Registrar pago*.
+        """
+        self.ensure_one()
+        if self.state == "cancel":
+            raise UserError(
+                _("No se puede facturar una orden de subarrendamiento cancelada.")
+            )
+        if not self.line_ids:
+            raise UserError(
+                _("Agrega artículos a la orden antes de crear la factura.")
+            )
+        try:
+            bill = self.env["account.move"].create(
+                {
+                    "move_type": "in_invoice",
+                    "partner_id": self.partner_id.id,
+                    "invoice_origin": self.name,
+                    "invoice_line_ids": [
+                        (0, 0, line._subrental_prepare_invoice_line())
+                        for line in self.line_ids
+                    ],
+                }
+            )
+        except AccessError:
+            raise UserError(
+                _(
+                    "Necesitas permiso de Contabilidad (facturación de "
+                    "proveedores) para crear la factura. Pídelo a tu "
+                    "administrador."
+                )
+            ) from None
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Factura de proveedor"),
+            "res_model": "account.move",
+            "view_mode": "form",
+            "res_id": bill.id,
+            "target": "current",
+        }
 
     # ------------------------------------------------------------------
     # Inventario
@@ -470,3 +584,31 @@ class SaleRentalSubrentalLine(models.Model):
             line.costo_subtotal = (
                 line.costo_dia * (line.order_id.dias or 1) * line.product_uom_qty
             )
+
+    def _subrental_prepare_invoice_line(self):
+        """Valores de la línea de la factura de proveedor.
+
+        El precio unitario es el costo por los días completos del
+        subarrendamiento, así el subtotal coincide con el de la orden. La
+        cuenta es la de gasto del producto, salvo que tenga definida la cuenta
+        de gasto de subarrendamiento. Los impuestos no se fijan: la factura
+        propone los de compra del producto.
+        """
+        self.ensure_one()
+        vals = {
+            "product_id": self.product_id.id,
+            "name": self.product_id.display_name,
+            "product_uom_id": self.product_uom.id,
+            "quantity": self.product_uom_qty,
+            "price_unit": self.costo_dia * (self.order_id.dias or 1),
+            "subrental_line_id": self.id,
+        }
+        account = (
+            self.product_id.with_company(self.order_id.company_id)
+            .sudo()
+            .subrental_expense_account_id
+        )
+        company = self.order_id.company_id
+        if account and (not account.company_id or account.company_id == company):
+            vals["account_id"] = account.id
+        return vals

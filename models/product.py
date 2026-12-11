@@ -28,6 +28,16 @@ class ProductTemplate(models.Model):
         "inventario suficiente. Se propone como costo de las órdenes de "
         "subarrendamiento.",
     )
+    subrental_expense_account_id = fields.Many2one(
+        comodel_name="account.account",
+        string="Cuenta de gasto de subarrendamiento",
+        company_dependent=True,
+        ondelete="restrict",
+        domain=ACCOUNT_DOMAIN,
+        help="Cuenta de gasto para las facturas de proveedor de "
+        "subarrendamiento. Si se deja vacía, se usa la cuenta de gasto del "
+        "producto o de su categoría.",
+    )
     rental_income_account_id = fields.Many2one(
         comodel_name="account.account",
         string="Cuenta de ingreso de renta",
