@@ -90,6 +90,10 @@ El cliente nunca debe enterarse de que algo se subarrendó.
 - La factura se puede crear en cualquier estado excepto Cancelada, también en
   borrador, para cubrir un anticipo antes de recibir el bien. Toma una copia
   del costo: si después cambia la orden, la factura no se actualiza.
+
+> Ajuste durante la implementación: la factura se crea directamente desde la
+> orden, sin orden de compra, porque el bien se regresa al proveedor sin nota
+> de crédito.
 - La orden muestra la factura ligada y su estado de pago.
 - El pago se registra con el botón nativo "Registrar pago" de la factura.
 - El usuario que crea la factura necesita permiso de Contabilidad
@@ -105,7 +109,9 @@ de compras de Odoo. El inventario solo controla cantidades.
 - Plantilla "Subarrendamiento por devolver" enviada por el cron diario de
   rentas a los administradores de rentas y al creador de la orden.
 - Cada aviso se envía una vez y se reinicia al cambiar la fecha de devolución.
-- "Entregar" bloquea si alguna línea sigue con faltante.
+- "Entregar" se bloquea si algún artículo del movimiento no se puede reservar
+  con existencia, para no dejar inventario en negativo. No se bloquea cuando el
+  faltante de la alerta es solo una estimación por fechas y sí hay existencia.
 - Al devolver una renta con subarrendamientos recibidos, aviso para no
   olvidar la devolución al proveedor (no bloquea).
 

@@ -5,7 +5,7 @@
 Per-day product rentals for events in Odoo 19, kept separate from regular sales quotations.
 
 ![Odoo](https://img.shields.io/badge/Odoo-19.0-875A7B?logo=odoo&logoColor=white)
-![Version](https://img.shields.io/badge/version-19.0.1.11.0-green)
+![Version](https://img.shields.io/badge/version-19.0.1.12.0-green)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white)
 ![License](https://img.shields.io/badge/license-LGPL--3-blue)
 ![Tests](https://img.shields.io/badge/tests-manual-lightgrey)
@@ -109,8 +109,8 @@ Deployment settings come from the standard Odoo configuration file:
    While the quotation is a draft — and until a confirmed rental is delivered — the order shows an internal warning **Posible necesidad de subarrendar** when a line asks for more units than the estimated stock for the rental dates. Each line shows *Disponible* (estimated stock) and *Faltante* (shortage). The estimate is the on-hand quantity of the order's warehouse, minus the quantity committed in other confirmed rentals whose dates overlap this one and the quantity reserved for regular sales, plus the quantity on draft subrental orders linked to the quotation. It covers storable products only, is informational (nothing is blocked) and never appears on PDFs or reaches the customer.
 
 4. **Run the rental** from the order header:
-   - **Entregar** — validates the outgoing stock pickings and moves the rental to *Activo*.
-   - **Devolver** — creates and validates the return picking, moving the rental to *Devuelto*.
+   - **Entregar** — validates the outgoing stock pickings and moves the rental to *Activo*. It is blocked when some product cannot be reserved with on-hand stock; receive a subrental order or adjust the quantities first.
+   - **Devolver** — creates and validates the return picking, moving the rental to *Devuelto*, and reminds the user when subleased goods still have to go back to the supplier.
    - **Cerrar renta** — closes a returned rental.
    - **Confirmación de renta** — prints the rental PDF.
 
@@ -178,6 +178,13 @@ Administrators (`base.user_root`, `base.user_admin`) are added to **Administrado
 
 Recipients are the active users of **Administrador de rentas** plus the order's creator and salesperson, with duplicate addresses removed. Changing **Recolección** re-arms both notifications.
 
+The same cron covers subrental orders, once per event:
+
+- a return reminder when **Fecha de devolución al proveedor** is today or tomorrow;
+- an overdue alert once that date has passed and the order is not yet *Devuelto*.
+
+Recipients are the active users of **Administrador de rentas** plus the order's creator. Changing the return date re-arms both notifications.
+
 ## Rental Lifecycle
 
 ```
@@ -219,7 +226,7 @@ Rules enforced by the module:
 | `security/rental_security.xml` | Rental user and manager groups (Odoo 19 privilege-based) |
 | `report/rental_report.xml` | Sale order PDF extension and the **Confirmación de renta** report |
 | `data/ir_cron.xml` | Daily notification cron (`noupdate="1"`) |
-| `data/rental_mail_templates.xml` | Reminder and late-alert mail templates (`noupdate="1"`) |
+| `data/rental_mail_templates.xml` | Reminder and late-alert mail templates for rentals and subrental orders (`noupdate="1"`) |
 | `i18n/es.po` | Translation header only — source strings are already Spanish |
 
 ## Reports and Automations
