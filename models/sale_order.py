@@ -470,7 +470,10 @@ class SaleOrder(models.Model):
         - lo comprometido en otras rentas pendientes cuyas fechas se cruzan
           con las de esta, esté o no reservado;
         - lo reservado para ventas, es decir, la reserva del inventario que no
-          pertenece a rentas pendientes ni a la propia orden.
+          pertenece a rentas pendientes ni a la propia orden;
+
+        y suma lo pedido a un subarrendador en una orden de subarrendamiento
+        ligada a esta renta que todavía no se recibe.
 
         Lo reservado para otras rentas con fechas distintas no se descuenta:
         esos bienes ya habrán regresado cuando llegue esta renta.
@@ -493,6 +496,17 @@ class SaleOrder(models.Model):
         ):
             propio[move.product_id.id] += move.product_uom_qty
 
+        # Lo pedido a un subarrendador y aún no recibido cubre faltante: entra
+        # al almacén antes de la entrega. Una vez recibido ya está en la
+        # existencia.
+        subarrendado = defaultdict(float)
+        for subrental in self.subrental_ids.filtered(
+            lambda s: s.state == "draft"
+        ):
+            for line in subrental.line_ids:
+                if line.product_id in products:
+                    subarrendado[line.product_id.id] += line.product_uom_qty
+
         ubicacion = {"warehouse": self.warehouse_id.id} if self.warehouse_id else {}
         disponible = {}
         for product in products:
@@ -504,7 +518,10 @@ class SaleOrder(models.Model):
                 reservado - ocupado["total"] - propio[product.id], 0.0
             )
             disponible[product.id] = (
-                existente - ocupado["traslape"] - reservado_ventas
+                existente
+                - ocupado["traslape"]
+                - reservado_ventas
+                + subarrendado[product.id]
             )
         return disponible
 

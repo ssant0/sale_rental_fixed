@@ -5,7 +5,7 @@
 Per-day product rentals for events in Odoo 19, kept separate from regular sales quotations.
 
 ![Odoo](https://img.shields.io/badge/Odoo-19.0-875A7B?logo=odoo&logoColor=white)
-![Version](https://img.shields.io/badge/version-19.0.1.9.0-green)
+![Version](https://img.shields.io/badge/version-19.0.1.10.0-green)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white)
 ![License](https://img.shields.io/badge/license-LGPL--3-blue)
 ![Tests](https://img.shields.io/badge/tests-manual-lightgrey)
@@ -106,7 +106,7 @@ Deployment settings come from the standard Odoo configuration file:
 
 3. **Confirm the order.** Confirmation requires the three dates and the delivery address, and the collection must not precede delivery. The rental days (**Días de renta**) are computed as the calendar-day difference between Entrega and Recolección, minimum 1, and stay editable on the order form; each line's price is the per-day tariff multiplied by those days, and remains editable.
 
-   While the quotation is a draft — and until a confirmed rental is delivered — the order shows an internal warning **Posible necesidad de subarrendar** when a line asks for more units than the estimated stock for the rental dates. Each line shows *Disponible* (estimated stock) and *Faltante* (shortage). The estimate is the on-hand quantity of the order's warehouse, minus the quantity committed in other confirmed rentals whose dates overlap this one and the quantity reserved for regular sales. It covers storable products only, is informational (nothing is blocked) and never appears on PDFs or reaches the customer.
+   While the quotation is a draft — and until a confirmed rental is delivered — the order shows an internal warning **Posible necesidad de subarrendar** when a line asks for more units than the estimated stock for the rental dates. Each line shows *Disponible* (estimated stock) and *Faltante* (shortage). The estimate is the on-hand quantity of the order's warehouse, minus the quantity committed in other confirmed rentals whose dates overlap this one and the quantity reserved for regular sales, plus the quantity on draft subrental orders linked to the quotation. It covers storable products only, is informational (nothing is blocked) and never appears on PDFs or reaches the customer.
 
 4. **Run the rental** from the order header:
    - **Entregar** — validates the outgoing stock pickings and moves the rental to *Activo*.
@@ -188,7 +188,7 @@ Rules enforced by the module:
 - Rental quotations only accept products marked as rentable; confirmation requires event, delivery and collection dates plus the delivery address.
 - The delivery address (`domicilio_entrega`) is typed on each quotation because the same customer may receive rentals at different addresses; it is independent from the contact's address and from invoicing.
 - Rental PDFs (quotation and confirmed order) print only the customer's name and RFC, never the contact's address; the operational address is the delivery address.
-- Subleasing is internal. When own stock is not enough, a **subrental order** (**Rentas → Órdenes de subarrendamiento**, or the **Crear orden de subarrendamiento** button on the stock-shortage warning) records the supplier, the receipt and return dates and a cost per day for each product. Subarrendamiento data never appears on PDFs, in the order chatter or in the customer portal.
+- Subleasing is internal. When own stock is not enough, a **subrental order** (**Rentas → Órdenes de subarrendamiento**, or the **Crear orden de subarrendamiento** button on the stock-shortage warning) records the supplier, the receipt and return dates and a cost per day for each product. **Recibir** brings the goods into the order's warehouse as a real stock move, and **Devolver al proveedor** takes them back out once the rental has returned them. If a transfer cannot be validated automatically (for example, it needs serial numbers or there is no stock to return), it stays pending in **Inventory** and the order updates when it is validated there. Subarrendamiento data never appears on PDFs, in the order chatter or in the customer portal.
 - Collection cannot be earlier than delivery.
 - The price is the product's **per-day tariff** (`rental_price`) multiplied by the rental days (`rental_dias`), converted to the order currency when they differ. `rental_dias` is the calendar-day difference between Entrega and Recolección, minimum 1; it is editable on the order form, is recomputed whenever the dates change, and never appears on PDFs. Line prices remain editable and are recalculated whenever the days or the dates change.
 - Deliver and return create **real stock moves** (outgoing and incoming).
@@ -204,7 +204,8 @@ Rules enforced by the module:
 | `models/product.py` | `rental_ok`, `rental_price`, `rental_income_account_id` |
 | `models/sale_order.py` | `is_rental`, event dates, `rental_dias`, `rental_status` lifecycle, constraints, stock availability estimate for rental lines, cron notifications, `write()` overrides |
 | `models/sale_order_line.py` | `rental_disponible` / `rental_faltante`, rental tariff in `_get_display_price`, rental account in `_prepare_invoice_line` |
-| `models/subrental.py` | `sale.rental.subrental` order and lines: supplier, dates, cost per day × days × quantity |
+| `models/subrental.py` | `sale.rental.subrental` order and lines: supplier, dates, cost per day × days × quantity, receipt and return stock moves |
+| `models/stock_picking.py` | `_action_done` syncs the rental status and the subrental order state when a picking is validated natively |
 | `models/stock_picking.py` | `_action_done` → `_sync_rental_status` keeps status aligned when a picking is validated natively |
 | `views/sale_order_views.xml` | Rental fields, stock shortage warning and lifecycle buttons on the sale order form |
 | `views/product_views.xml` | **Renta** tab on the product form |

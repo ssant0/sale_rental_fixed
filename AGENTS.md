@@ -58,10 +58,10 @@ repository.
 | Path | What matters |
 |---|---|
 | `models/sale_order.py` | `is_rental`, event dates, `rental_dias` (per-day pricing), `rental_status` lifecycle, internal stock-shortage estimate, cron notifications, `write()` overrides |
-| `models/subrental.py` | `sale.rental.subrental` order and lines: supplier, dates, cost per day × days × quantity (internal subleasing) |
+| `models/subrental.py` | `sale.rental.subrental` order and lines: supplier, dates, cost per day × days × quantity, receipt and return stock moves (internal subleasing) |
 | `models/sale_order_line.py` | `rental_disponible` / `rental_faltante` (internal stock estimate), `_get_display_price` (rental tariff) and `_prepare_invoice_line` (rental income account) |
 | `models/product.py` | `rental_ok`, `rental_price`, `subrental_cost`, `rental_income_account_id` |
-| `models/stock_picking.py` | `_action_done` → `_sync_rental_status` keeps status consistent when a picking is validated from the native UI |
+| `models/stock_picking.py` | `_action_done` keeps the rental status and the subrental order state consistent when a picking is validated from the native UI |
 | `views/` | order form/header buttons, product "Renta" tab, subrental order views, active-rental list, reports, menus |
 | `security/rental_security.xml` | rental user/manager groups |
 | `security/ir.model.access.csv` | access rights of the subrental models (the other models inherit access from `sale`) |
@@ -100,6 +100,12 @@ repository.
   keep model and view conditions in sync.
 - Deliveries/returns create real stock moves. Partial returns, damage charges,
   recurring invoicing and CFDI de anticipo are out of scope for v1.
+- Subarrendamiento (subleasing) is internal only: the customer must never see
+  it. Subrental stock moves carry `subrental_id` on the picking and never
+  `sale_id` / `sale_line_id`, nothing about it goes into the PDFs or the
+  `sale.order` chatter, and the stock-shortage estimate
+  (`_rental_disponible_por_producto`) adds draft subrental orders linked to
+  the rental.
 - Only the report **Confirmación de renta** carries the blank black signature
   line; quotations and the standard sale-order PDF never show it. A spacer in
   normal flow (not absolute positioning or flexbox, which wkhtmltopdf does not

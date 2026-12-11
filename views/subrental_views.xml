@@ -28,6 +28,11 @@
         <field name="arch" type="xml">
             <form string="Orden de subarrendamiento">
                 <header>
+                    <button name="action_recibir" type="object" string="Recibir"
+                            class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_devolver" type="object"
+                            string="Devolver al proveedor" class="btn-primary"
+                            invisible="state != 'received'"/>
                     <button name="action_cancelar" type="object" string="Cancelar"
                             invisible="state != 'draft'"
                             confirm="¿Cancelar esta orden de subarrendamiento?"/>
@@ -35,6 +40,13 @@
                            statusbar_visible="draft,received,returned"/>
                 </header>
                 <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_ver_movimientos" type="object"
+                                class="oe_stat_button" icon="fa-truck"
+                                invisible="picking_count == 0">
+                            <field name="picking_count" widget="statinfo" string="Movimientos"/>
+                        </button>
+                    </div>
                     <div class="oe_title">
                         <h1><field name="name" readonly="1"/></h1>
                     </div>
@@ -46,6 +58,7 @@
                             <field name="fecha_recepcion"/>
                             <field name="fecha_devolucion"/>
                             <field name="dias"/>
+                            <field name="warehouse_id"/>
                         </group>
                         <group name="costo">
                             <field name="costo_total"/>
