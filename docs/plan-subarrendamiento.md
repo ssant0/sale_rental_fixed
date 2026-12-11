@@ -87,7 +87,9 @@ El cliente nunca debe enterarse de que algo se subarrendó.
 - Impuestos: los de compra del producto, editables en la factura.
 - Cuenta de gasto: la del producto, salvo que el producto tenga "Cuenta de
   gasto de subarrendamiento".
-- La factura se puede crear en cualquier estado excepto Borrador y Cancelada.
+- La factura se puede crear en cualquier estado excepto Cancelada, también en
+  borrador, para cubrir un anticipo antes de recibir el bien. Toma una copia
+  del costo: si después cambia la orden, la factura no se actualiza.
 - La orden muestra la factura ligada y su estado de pago.
 - El pago se registra con el botón nativo "Registrar pago" de la factura.
 - El usuario que crea la factura necesita permiso de Contabilidad

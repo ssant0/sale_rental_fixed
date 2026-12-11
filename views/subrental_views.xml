@@ -33,6 +33,9 @@
                     <button name="action_devolver" type="object"
                             string="Devolver al proveedor" class="btn-primary"
                             invisible="state != 'received'"/>
+                    <button name="action_crear_factura" type="object"
+                            string="Crear factura de proveedor"
+                            invisible="state == 'cancel'"/>
                     <button name="action_cancelar" type="object" string="Cancelar"
                             invisible="state != 'draft'"
                             confirm="¿Cancelar esta orden de subarrendamiento?"/>
@@ -41,6 +44,11 @@
                 </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
+                        <button name="action_ver_facturas" type="object"
+                                class="oe_stat_button" icon="fa-file-text-o"
+                                invisible="invoice_count == 0">
+                            <field name="invoice_count" widget="statinfo" string="Facturas"/>
+                        </button>
                         <button name="action_ver_movimientos" type="object"
                                 class="oe_stat_button" icon="fa-truck"
                                 invisible="picking_count == 0">
@@ -62,6 +70,14 @@
                         </group>
                         <group name="costo">
                             <field name="costo_total"/>
+                            <field name="invoice_count" invisible="1"/>
+                            <field name="payment_state" widget="badge"
+                                   invisible="not invoice_count"
+                                   decoration-danger="payment_state == 'not_paid'"
+                                   decoration-warning="payment_state == 'partial'"
+                                   decoration-success="payment_state in ('paid', 'in_payment')"/>
+                            <field name="invoice_ids" widget="many2many_tags"
+                                   invisible="not invoice_count"/>
                             <field name="currency_id" invisible="1"/>
                             <field name="company_id" groups="base.group_multi_company"/>
                             <field name="create_uid" readonly="1"/>

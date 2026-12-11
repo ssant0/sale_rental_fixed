@@ -5,7 +5,7 @@
 Renta de productos por día para eventos en Odoo 19, separada de las cotizaciones de venta normales.
 
 ![Odoo](https://img.shields.io/badge/Odoo-19.0-875A7B?logo=odoo&logoColor=white)
-![Version](https://img.shields.io/badge/version-19.0.1.10.0-green)
+![Version](https://img.shields.io/badge/version-19.0.1.11.0-green)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white)
 ![License](https://img.shields.io/badge/license-LGPL--3-blue)
 ![Tests](https://img.shields.io/badge/tests-manual-lightgrey)
@@ -169,6 +169,8 @@ Los administradores (`base.user_root`, `base.user_admin`) se agregan a **Adminis
 
 **Contabilidad.** Las líneas de factura de renta usan la **Cuenta de ingreso de renta** cuando el producto la define; de lo contrario, se usa la cuenta de ingreso del producto o de su categoría. El campo depende de la compañía y no puede apuntar a cuentas por cobrar, por pagar, de efectivo, de tarjeta de crédito ni fuera de balance.
 
+**Costos de subarrendamiento.** El botón **Crear factura de proveedor** de una orden de subarrendamiento (**Rentas → Órdenes de subarrendamiento**) genera la factura de gasto a nombre del subarrendador, con una línea por producto al costo por día de la orden multiplicado por sus días. La factura toma los impuestos de compra y la cuenta de gasto del producto, salvo que el producto defina **Cuenta de gasto de subarrendamiento**; ambos se pueden ajustar en la factura. Crear la factura y registrar su pago con el botón nativo **Registrar pago** requiere permisos de contabilidad. La orden muestra sus facturas y su estado de pago, y nada de esto llega al cliente.
+
 **Notificaciones.** El cron diario **Rentas: recordatorios y retrasos** envía, una sola vez por evento:
 
 - un recordatorio de recolección cuando la fecha de recolección cae dentro de las próximas 24 horas;
@@ -204,7 +206,8 @@ Reglas que aplica el módulo:
 | `models/product.py` | `rental_ok`, `rental_price`, `rental_income_account_id` |
 | `models/sale_order.py` | `is_rental`, fechas del evento, `rental_dias`, ciclo `rental_status`, restricciones, estimación de existencia para líneas de renta, notificaciones del cron, sobrescrituras de `write()` |
 | `models/sale_order_line.py` | `rental_disponible` / `rental_faltante`, tarifa de renta en `_get_display_price`, cuenta de renta en `_prepare_invoice_line` |
-| `models/subrental.py` | Orden `sale.rental.subrental` y sus líneas: proveedor, fechas, costo por día × días × cantidad, movimientos de recepción y devolución |
+| `models/subrental.py` | Orden `sale.rental.subrental` y sus líneas: proveedor, fechas, costo por día × días × cantidad, movimientos de recepción y devolución, creación de la factura de proveedor |
+| `models/account_move.py` | `account.move.line.subrental_line_id` liga las líneas de la factura de proveedor con la orden de subarrendamiento |
 | `models/stock_picking.py` | `_action_done` mantiene alineados el estado de la renta y el de la orden de subarrendamiento cuando una transferencia se valida de forma nativa |
 | `models/stock_picking.py` | `_action_done` → `_sync_rental_status` mantiene el estado alineado cuando una transferencia se valida de forma nativa |
 | `views/sale_order_views.xml` | Campos de renta, aviso de faltante de inventario y botones del ciclo de vida en el formulario de la orden de venta |

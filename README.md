@@ -5,7 +5,7 @@
 Per-day product rentals for events in Odoo 19, kept separate from regular sales quotations.
 
 ![Odoo](https://img.shields.io/badge/Odoo-19.0-875A7B?logo=odoo&logoColor=white)
-![Version](https://img.shields.io/badge/version-19.0.1.10.0-green)
+![Version](https://img.shields.io/badge/version-19.0.1.11.0-green)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white)
 ![License](https://img.shields.io/badge/license-LGPL--3-blue)
 ![Tests](https://img.shields.io/badge/tests-manual-lightgrey)
@@ -169,6 +169,8 @@ Administrators (`base.user_root`, `base.user_admin`) are added to **Administrado
 
 **Accounting.** Rental invoice lines use **Cuenta de ingreso de renta** when the product defines one; otherwise the product or category income account is used. The field is company-dependent and cannot point to receivable, payable, cash, credit card or off-balance accounts.
 
+**Subleasing costs.** The **Crear factura de proveedor** button on a subrental order (**Rentas → Órdenes de subarrendamiento**) creates a vendor bill for the sublessor with one expense line per product, priced at the order's cost per day multiplied by its days. The bill takes the product's purchase taxes and expense account, unless the product defines **Cuenta de gasto de subarrendamiento**; both can be adjusted on the bill. Creating the bill and registering its payment with the native **Registrar pago** button require accounting access rights. The order shows its bills and their payment status, and nothing about them reaches the customer.
+
 **Notifications.** The daily cron **Rentas: recordatorios y retrasos** emails, once per event:
 
 - a collection reminder when the collection datetime falls within the next 24 hours;
@@ -204,7 +206,8 @@ Rules enforced by the module:
 | `models/product.py` | `rental_ok`, `rental_price`, `rental_income_account_id` |
 | `models/sale_order.py` | `is_rental`, event dates, `rental_dias`, `rental_status` lifecycle, constraints, stock availability estimate for rental lines, cron notifications, `write()` overrides |
 | `models/sale_order_line.py` | `rental_disponible` / `rental_faltante`, rental tariff in `_get_display_price`, rental account in `_prepare_invoice_line` |
-| `models/subrental.py` | `sale.rental.subrental` order and lines: supplier, dates, cost per day × days × quantity, receipt and return stock moves |
+| `models/subrental.py` | `sale.rental.subrental` order and lines: supplier, dates, cost per day × days × quantity, receipt and return stock moves, vendor bill creation |
+| `models/account_move.py` | `account.move.line.subrental_line_id` links vendor bill lines to the subrental order |
 | `models/stock_picking.py` | `_action_done` syncs the rental status and the subrental order state when a picking is validated natively |
 | `models/stock_picking.py` | `_action_done` → `_sync_rental_status` keeps status aligned when a picking is validated natively |
 | `views/sale_order_views.xml` | Rental fields, stock shortage warning and lifecycle buttons on the sale order form |
