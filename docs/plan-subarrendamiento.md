@@ -78,7 +78,7 @@ El cliente nunca debe enterarse de que algo se subarrendó.
 - La existencia pedida en órdenes de subarrendamiento vinculadas se suma a la
   disponibilidad de la cotización.
 
-### Fase 4 — Costo, factura y pago
+### Fase 4 — Costo, factura y pago (terminada)
 
 - Botón "Crear factura de proveedor" genera una factura de gasto a nombre del
   subarrendador con el detalle y costo de la orden.
