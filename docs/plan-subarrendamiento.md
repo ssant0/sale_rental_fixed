@@ -69,7 +69,7 @@ El cliente nunca debe enterarse de que algo se subarrendó.
 - Numeración propia (SUB-00001), lista, búsqueda y formulario.
 - Menú Rentas → Órdenes de subarrendamiento.
 
-### Fase 3 — Inventario
+### Fase 3 — Inventario (terminada)
 
 - "Recibir" crea y valida una entrada Proveedores → almacén.
 - "Devolver al proveedor" crea y valida una salida almacén → Proveedores.
