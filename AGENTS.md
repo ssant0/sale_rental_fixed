@@ -178,6 +178,36 @@ None block current use; fix them when the related area is touched.
   `sale.order` and shows when `state = 'cancel'`, but no flow sets it and it
   is not mentioned in the READMEs. Either document it (manual field) or
   remove it.
+- **Subarrendamiento has never been run in Odoo (added Dec 2026).** Phases 1
+  to 5 were written without an Odoo instance: only `py_compile` and an XML
+  parse were run. Before relying on it, update the module
+  (`odoo -d <db> -u sale_rental_fixed --stop-after-init`) and walk the
+  acceptance check in `README.md`. Points that could not be verified at all,
+  in order of risk:
+  - `stock.move.product_qty` in `_rental_faltantes_de_entrega` — confirm the
+    field still exists in Odoo 19; if it does not, Entregar fails.
+  - `mail.template.send_mail()` on `sale.rental.subrental`, which is
+    deliberately not `mail.thread`; check the cron sends the two templates.
+  - Vendor bill creation (`action_crear_factura`): the `invoice_origin` and
+    `product_uom_id` keys, the proposed taxes and expense account, and the
+    `payment_state` selection values.
+  - Rental users without Inventory rights cannot create or validate the
+    subrental pickings (same prerequisite as the existing Entregar button).
+  - Warehouses with multi-step receipt or delivery: subrental pickings use
+    explicit locations (vendor ↔ `lot_stock_id`) on the receipt operation
+    type, so the return to the supplier is numbered like a receipt.
+  - Serial-tracked products: the receipt stays pending in Inventory and the
+    order must switch to *Recibido* when it is validated there.
+  - Availability estimate with reservations and overlapping rentals, and the
+    form placement of the warning and the two line columns.
+  - With the Mexican localization, confirm the vendor bill still validates
+    normally.
+- **Subarrendamiento is not published.** `develop` carries the five merges
+  locally and has not been pushed to `origin`.
+- **Subarrendamiento limitations not built yet.** The return to the supplier
+  always moves the full quantity; only subrental orders linked to the rental
+  count towards its availability; there is no rental-income vs sublease-cost
+  margin report although the data is there.
 
 ## Conventions
 

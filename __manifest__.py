@@ -1,6 +1,6 @@
 {
     "name": "Renta de Productos por Evento",
-    "version": "19.0.1.12.0",
+    "version": "19.0.1.13.0",
     "summary": "Renta de productos por evento, con cotizaciones separadas de venta.",
     "description": """
 Renta de Productos por Evento
@@ -21,6 +21,9 @@ por los días de renta del evento. Un mismo producto puede venderse y rentarse.
 - PDF de renta con nombre y RFC del cliente, sin su domicilio.
 - PDF de confirmación propio con línea de firma manual al pie de la página.
 - Reportes de rentas activas y retrasos.
+- Aviso interno de posible subarrendamiento cuando el inventario propio no
+  alcanza, con órdenes de subarrendamiento que mueven inventario, registran
+  el costo y generan la factura de proveedor. El cliente nunca los ve.
 
 Este módulo no incluye datos, dominios ni credenciales de ningún cliente: cada
 despliegue vive en su propio repositorio.

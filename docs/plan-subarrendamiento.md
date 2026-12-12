@@ -115,9 +115,44 @@ de compras de Odoo. El inventario solo controla cantidades.
 - Al devolver una renta con subarrendamientos recibidos, aviso para no
   olvidar la devolución al proveedor (no bloquea).
 
-### Fase 6 — Documentación y versión
+### Fase 6 — Documentación y versión (terminada)
 
 - `README.md`, `README.es.md`, `__manifest__.py`.
+
+## Pendientes
+
+### Pruebas en Odoo (no hechas)
+
+Las fases 1 a 5 se escribieron sin una instancia de Odoo: solo se comprobó
+que el Python compila y que el XML es válido. Antes de depender de la
+función, actualizar el módulo y recorrer la verificación manual de arriba.
+
+Puntos que no se pudieron comprobar, del más al menos riesgoso:
+
+1. Que Entregar funcione: depende de un campo de Odoo
+   (`stock.move.product_qty`) que no se pudo confirmar en la versión 19.
+2. Que el cron envíe los dos correos de devolución al proveedor: la orden de
+   subarrendamiento no tiene chatter.
+3. Crear la factura de proveedor: líneas, impuestos, cuenta de gasto y estado
+   de pago; con la contabilidad mexicana, que valide normalmente.
+4. Que un usuario de rentas sin permisos de Inventario pueda recibir y
+   devolver; mismo permiso que ya exige el botón Entregar.
+5. Almacenes con recepción o entrega en varios pasos, y el nombre de los
+   movimientos (la devolución al proveedor se numera como una recepción).
+6. Productos con número de serie: el movimiento queda pendiente y la orden
+   debe pasar a Recibido al validarlo en Inventario.
+7. El cálculo del faltante con reservas y rentas con fechas que se cruzan, y
+   la colocación del aviso y de las columnas en el formulario.
+8. Que los PDF de la renta no muestren nada de subarrendamiento.
+
+### Otros pendientes
+
+- Publicar `develop`: los merges están solo en local.
+- Devoluciones parciales al proveedor: hoy siempre se devuelve todo.
+- Solo cuentan para la disponibilidad las órdenes de subarrendamiento
+  ligadas a la renta.
+- No hay reporte de margen (ingreso de renta contra costo de subarrendamiento),
+  aunque los datos ya existen.
 
 ## Archivos previstos
 
