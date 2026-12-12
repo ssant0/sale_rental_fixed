@@ -5,7 +5,7 @@
 Per-day product rentals for events in Odoo 19, kept separate from regular sales quotations.
 
 ![Odoo](https://img.shields.io/badge/Odoo-19.0-875A7B?logo=odoo&logoColor=white)
-![Version](https://img.shields.io/badge/version-19.0.1.12.0-green)
+![Version](https://img.shields.io/badge/version-19.0.1.13.0-green)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white)
 ![License](https://img.shields.io/badge/license-LGPL--3-blue)
 ![Tests](https://img.shields.io/badge/tests-manual-lightgrey)
@@ -143,6 +143,8 @@ Manual acceptance check:
 2. Rental quotation with the three dates, the delivery address and a rentable product, confirmed.
 3. **Entregar** → *Activo*; **Devolver** → *Devuelto*; **Cerrar renta** → *Cerrado*.
 4. **Rentas → Reportes**: active rentals, late rentals, income.
+5. Rental quotation asking for more units than in stock: the stock-shortage warning shows the shortage, and **Crear orden de subarrendamiento** opens a subrental order with the rental dates and the missing products.
+6. On the subrental order: **Recibir** raises the stock and clears the warning, **Crear factura de proveedor** creates the vendor bill, and **Devolver al proveedor** lowers the stock back.
 
 > [!WARNING]
 > `data/ir_cron.xml` and `data/rental_mail_templates.xml` are loaded with `noupdate="1"`. A module update will **not** overwrite records that already exist in the database; edit them through the UI or add a migration.
@@ -224,8 +226,10 @@ Rules enforced by the module:
 | `views/menus.xml` | **Rentas** menu and its actions |
 | `views/subrental_views.xml` | Subrental order list, form and search |
 | `security/rental_security.xml` | Rental user and manager groups (Odoo 19 privilege-based) |
+| `security/ir.model.access.csv` | Access rights of the subrental models |
 | `report/rental_report.xml` | Sale order PDF extension and the **Confirmación de renta** report |
 | `data/ir_cron.xml` | Daily notification cron (`noupdate="1"`) |
+| `data/subrental_sequence.xml` | Subrental order numbering (`noupdate="1"`) |
 | `data/rental_mail_templates.xml` | Reminder and late-alert mail templates for rentals and subrental orders (`noupdate="1"`) |
 | `i18n/es.po` | Translation header only — source strings are already Spanish |
 

@@ -5,7 +5,7 @@
 Renta de productos por día para eventos en Odoo 19, separada de las cotizaciones de venta normales.
 
 ![Odoo](https://img.shields.io/badge/Odoo-19.0-875A7B?logo=odoo&logoColor=white)
-![Version](https://img.shields.io/badge/version-19.0.1.12.0-green)
+![Version](https://img.shields.io/badge/version-19.0.1.13.0-green)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white)
 ![License](https://img.shields.io/badge/license-LGPL--3-blue)
 ![Tests](https://img.shields.io/badge/tests-manual-lightgrey)
@@ -143,6 +143,8 @@ Verificación manual de aceptación:
 2. Cotización de renta con las tres fechas, el domicilio de entrega y un producto rentable, confirmada.
 3. **Entregar** → *Activo*; **Devolver** → *Devuelto*; **Cerrar renta** → *Cerrado*.
 4. **Rentas → Reportes**: rentas activas, retrasos, ingresos.
+5. Cotización de renta que pide más unidades de las que hay en inventario: el aviso de faltante muestra lo que falta y **Crear orden de subarrendamiento** abre una orden con las fechas de la renta y los productos que faltan.
+6. En la orden de subarrendamiento: **Recibir** sube el inventario y quita el aviso, **Crear factura de proveedor** genera la factura y **Devolver al proveedor** baja el inventario de regreso.
 
 > [!WARNING]
 > `data/ir_cron.xml` y `data/rental_mail_templates.xml` se cargan con `noupdate="1"`. Una actualización del módulo **no** sobrescribe los registros que ya existen en la base de datos; edítalos desde la interfaz o agrega una migración.
@@ -224,8 +226,10 @@ Reglas que aplica el módulo:
 | `views/menus.xml` | Menú **Rentas** y sus acciones |
 | `views/subrental_views.xml` | Lista, formulario y búsqueda de órdenes de subarrendamiento |
 | `security/rental_security.xml` | Grupos de usuario y administrador de rentas (basados en privilegios de Odoo 19) |
+| `security/ir.model.access.csv` | Permisos de acceso de los modelos de subarrendamiento |
 | `report/rental_report.xml` | Extensión del PDF de la orden de venta y el reporte **Confirmación de renta** |
 | `data/ir_cron.xml` | Cron diario de notificaciones (`noupdate="1"`) |
+| `data/subrental_sequence.xml` | Numeración de las órdenes de subarrendamiento (`noupdate="1"`) |
 | `data/rental_mail_templates.xml` | Plantillas de correo de recordatorio y alerta de retraso para rentas y órdenes de subarrendamiento (`noupdate="1"`) |
 | `i18n/es.po` | Solo el encabezado de traducción — las cadenas fuente ya están en español |
 
