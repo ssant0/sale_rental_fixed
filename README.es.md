@@ -5,7 +5,7 @@
 Renta de productos por día para eventos en Odoo 19, separada de las cotizaciones de venta normales.
 
 ![Odoo](https://img.shields.io/badge/Odoo-19.0-875A7B?logo=odoo&logoColor=white)
-![Version](https://img.shields.io/badge/version-19.0.1.11.0-green)
+![Version](https://img.shields.io/badge/version-19.0.1.12.0-green)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white)
 ![License](https://img.shields.io/badge/license-LGPL--3-blue)
 ![Tests](https://img.shields.io/badge/tests-manual-lightgrey)
@@ -109,8 +109,8 @@ La configuración del despliegue proviene del archivo de configuración estánda
    Mientras la cotización sea borrador —y hasta que se entrega una renta confirmada— la orden muestra un aviso interno **Posible necesidad de subarrendar** cuando una línea pide más unidades de las que hay, según la existencia estimada para las fechas de la renta. Cada línea muestra *Disponible* (existencia estimada) y *Faltante*. La estimación toma la existencia del almacén de la orden y le resta lo comprometido en otras rentas confirmadas cuyas fechas se cruzan con las de esta y lo reservado para ventas normales, y le suma lo pedido en órdenes de subarrendamiento en borrador ligadas a la cotización. Solo aplica a productos almacenables, es informativo (no bloquea nada) y nunca aparece en los PDF ni llega al cliente.
 
 4. **Ejecuta la renta** desde el encabezado de la orden:
-   - **Entregar** — valida las salidas de inventario y pasa la renta a *Activo*.
-   - **Devolver** — crea y valida la entrada de devolución, y pasa la renta a *Devuelto*.
+   - **Entregar** — valida las salidas de inventario y pasa la renta a *Activo*. Se bloquea cuando algún producto no se puede reservar con existencia; antes recibe una orden de subarrendamiento o ajusta las cantidades.
+   - **Devolver** — crea y valida la entrada de devolución, y pasa la renta a *Devuelto*. Además avisa cuando todavía hay bienes subarrendados que devolver al proveedor.
    - **Cerrar renta** — cierra una renta devuelta.
    - **Confirmación de renta** — imprime el PDF de la renta.
 
@@ -178,6 +178,13 @@ Los administradores (`base.user_root`, `base.user_admin`) se agregan a **Adminis
 
 Los destinatarios son los usuarios activos de **Administrador de rentas** más el creador y el vendedor de la orden, sin direcciones duplicadas. Cambiar **Recolección** rearma ambas notificaciones.
 
+El mismo cron cubre las órdenes de subarrendamiento, una sola vez por evento:
+
+- un recordatorio de devolución cuando la **Fecha de devolución al proveedor** es hoy o mañana;
+- una alerta de retraso cuando esa fecha ya pasó y la orden sigue sin estar *Devuelta*.
+
+Los destinatarios son los usuarios activos de **Administrador de rentas** más el creador de la orden. Cambiar la fecha de devolución rearma ambas notificaciones.
+
 ## Ciclo de vida de la renta
 
 ```
@@ -219,7 +226,7 @@ Reglas que aplica el módulo:
 | `security/rental_security.xml` | Grupos de usuario y administrador de rentas (basados en privilegios de Odoo 19) |
 | `report/rental_report.xml` | Extensión del PDF de la orden de venta y el reporte **Confirmación de renta** |
 | `data/ir_cron.xml` | Cron diario de notificaciones (`noupdate="1"`) |
-| `data/rental_mail_templates.xml` | Plantillas de correo de recordatorio y alerta de retraso (`noupdate="1"`) |
+| `data/rental_mail_templates.xml` | Plantillas de correo de recordatorio y alerta de retraso para rentas y órdenes de subarrendamiento (`noupdate="1"`) |
 | `i18n/es.po` | Solo el encabezado de traducción — las cadenas fuente ya están en español |
 
 ## Reportes y automatizaciones

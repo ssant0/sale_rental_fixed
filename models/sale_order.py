@@ -551,7 +551,12 @@ class SaleOrder(models.Model):
     # ------------------------------------------------------------------
 
     def action_rental_deliver(self):
-        """Valida la entrega (salida de stock) y marca la renta como activa."""
+        """Valida la entrega (salida de stock) y marca la renta como activa.
+
+        Si para algún artículo no hay existencia que entregar, la entrega se
+        detiene antes de mover nada: se recibe primero una orden de
+        subarrendamiento o se ajustan las cantidades.
+        """
         for order in self:
             order._check_rental_action("deliver")
             pickings = order.picking_ids.filtered(
@@ -559,9 +564,44 @@ class SaleOrder(models.Model):
                 and p.state not in ("done", "cancel")
             )
             for picking in pickings:
+                faltantes = order._rental_faltantes_de_entrega(picking)
+                if faltantes:
+                    raise UserError(
+                        _(
+                            "No hay inventario suficiente para entregar la renta "
+                            "%(renta)s: %(detalle)s. Recibe una orden de "
+                            "subarrendamiento o ajusta las cantidades.",
+                            renta=order.name,
+                            detalle=", ".join(faltantes),
+                        )
+                    )
                 order._rental_validate_picking(picking)
             order.rental_status = "active"
         return True
+
+    def _rental_faltantes_de_entrega(self, picking):
+        """Artículos del movimiento que no se pueden reservar con existencias.
+
+        Devuelve una lista de textos "Producto (faltan N)". Solo revisa los
+        movimientos que ya deberían tener existencia; los que esperan a otro
+        paso del almacén no cuentan. Sin esta revisión, validar a mano la
+        cantidad dejaría inventario en negativo.
+        """
+        self.ensure_one()
+        picking.action_assign()
+        faltantes = []
+        for move in picking.move_ids.filtered(
+            lambda m: m.state in ("confirmed", "partially_available")
+        ):
+            producto = move.product_id.display_name
+            faltantes.append(
+                _(
+                    "%(producto)s (faltan %(cantidad)s)",
+                    producto=producto,
+                    cantidad="%g" % max(move.product_uom_qty - move.product_qty, 0.0),
+                )
+            )
+        return faltantes
 
     def action_rental_return(self):
         """Genera y valida la devolución (entrada de stock)."""
@@ -584,6 +624,24 @@ class SaleOrder(models.Model):
                 return_picking = wizard._create_return()
                 order._rental_validate_picking(return_picking)
             order.rental_status = "returned"
+        # Aviso interno, sin bloquear: los bienes subarrendados todavía tienen
+        # que devolverse al proveedor.
+        pendientes = self.subrental_ids.filtered(lambda s: s.state == "received")
+        if pendientes:
+            return {
+                "type": "ir.actions.client",
+                "tag": "display_notification",
+                "params": {
+                    "title": _("Devolución al proveedor pendiente"),
+                    "message": _(
+                        "La renta ya fue devuelta. No olvides devolver al "
+                        "proveedor los bienes de: %s.",
+                        ", ".join(pendientes.mapped("name")),
+                    ),
+                    "type": "warning",
+                    "sticky": True,
+                },
+            }
         return True
 
     def action_rental_close(self):
@@ -656,6 +714,8 @@ class SaleOrder(models.Model):
             ):
                 if order._send_rental_notification(reminder_template, emails):
                     order.rental_reminder_sent = True
+        # El mismo cron diario avisa de las devoluciones pendientes al proveedor.
+        self.env["sale.rental.subrental"]._cron_subrental_notifications()
 
     def _rental_notification_emails(self):
         """Correos del administrador de rentas y del creador/vendedor."""

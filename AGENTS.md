@@ -125,6 +125,14 @@ repository.
 - Notifications are sent once. `write()` resets `rental_late_notified` and
   `rental_reminder_sent` whenever `recoleccion_dt` changes; do not remove that
   without providing another re-arm mechanism.
+- Subrental orders follow the same pattern with `devolucion_recordatorio_enviado`
+  and `devolucion_retraso_notificado`, reset when `fecha_devolucion` changes.
+  Their cron method `_cron_subrental_notifications()` is called from
+  `sale.order._cron_rental_notifications()` because the cron record is
+  `noupdate="1"` and still points to the sale order model.
+- `action_rental_deliver` blocks on moves that cannot be reserved
+  (`_rental_faltantes_de_entrega`) before forcing quantities. Do not force the
+  quantity of a move that is not assigned: it drives the stock negative.
 
 ## Odoo 19 gotchas in this module
 

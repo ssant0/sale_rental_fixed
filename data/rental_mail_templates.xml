@@ -51,4 +51,54 @@
         <field name="auto_delete" eval="True"/>
     </record>
 
+    <record id="mail_template_subrental_return_reminder" model="mail.template">
+        <field name="name">Subarrendamiento: recordatorio de devolución al proveedor</field>
+        <field name="model_id" ref="sale_rental_fixed.model_sale_rental_subrental"/>
+        <field name="subject">Recordatorio de devolución al proveedor: {{ object.name }}</field>
+        <field name="body_html" type="html">
+            <div style="margin:0;padding:0;font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#333;">
+                <p>Hola,</p>
+                <p>
+                    La orden de subarrendamiento <strong t-out="object.name"/> del proveedor
+                    <strong t-out="object.partner_id.name"/> debe devolverse el
+                    <strong t-out="object.fecha_devolucion"/>.
+                </p>
+                <p>Artículos:</p>
+                <ul>
+                    <li t-foreach="object.line_ids" t-as="line">
+                        <span t-out="line.product_id.display_name"/>
+                        (cantidad: <span t-out="line.product_uom_qty"/>)
+                    </li>
+                </ul>
+                <p>Este es un correo automático del módulo de rentas, de uso interno.</p>
+            </div>
+        </field>
+        <field name="auto_delete" eval="True"/>
+    </record>
+
+    <record id="mail_template_subrental_return_late" model="mail.template">
+        <field name="name">Subarrendamiento: alerta de devolución vencida</field>
+        <field name="model_id" ref="sale_rental_fixed.model_sale_rental_subrental"/>
+        <field name="subject">Devolución al proveedor vencida: {{ object.name }}</field>
+        <field name="body_html" type="html">
+            <div style="margin:0;padding:0;font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#333;">
+                <p>Hola,</p>
+                <p>
+                    La orden de subarrendamiento <strong t-out="object.name"/> del proveedor
+                    <strong t-out="object.partner_id.name"/> debió devolverse el
+                    <strong t-out="object.fecha_devolucion"/> y sigue pendiente.
+                </p>
+                <p>Artículos:</p>
+                <ul>
+                    <li t-foreach="object.line_ids" t-as="line">
+                        <span t-out="line.product_id.display_name"/>
+                        (cantidad: <span t-out="line.product_uom_qty"/>)
+                    </li>
+                </ul>
+                <p>Este es un correo automático del módulo de rentas, de uso interno.</p>
+            </div>
+        </field>
+        <field name="auto_delete" eval="True"/>
+    </record>
+
 </odoo>

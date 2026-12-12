@@ -1,4 +1,5 @@
 import logging
+from datetime import timedelta
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
@@ -122,6 +123,12 @@ class SaleRentalSubrental(models.Model):
         compute="_compute_picking_count",
     )
     nota = fields.Text(string="Notas internas")
+    devolucion_recordatorio_enviado = fields.Boolean(
+        string="Recordatorio de devolución enviado", copy=False, readonly=True
+    )
+    devolucion_retraso_notificado = fields.Boolean(
+        string="Devolución vencida notificada", copy=False, readonly=True
+    )
     invoice_ids = fields.Many2many(
         comodel_name="account.move",
         string="Facturas de proveedor",
@@ -175,6 +182,92 @@ class SaleRentalSubrental(models.Model):
                 order.payment_state = "reversed"
             else:
                 order.payment_state = "paid"
+
+    # ------------------------------------------------------------------
+    # Notificaciones de devolución al proveedor
+    # ------------------------------------------------------------------
+
+    def write(self, vals):
+        if "fecha_devolucion" in vals:
+            # Si cambia la fecha de devolución, se vuelven a habilitar los
+            # avisos para la nueva fecha.
+            vals = dict(
+                vals,
+                devolucion_recordatorio_enviado=False,
+                devolucion_retraso_notificado=False,
+            )
+        return super().write(vals)
+
+    @api.model
+    def _cron_subrental_notifications(self):
+        """Envía recordatorios y alertas de devolución al proveedor.
+
+        Lo llama el cron diario de rentas (`sale.order._cron_rental_notifications`).
+        """
+        today = fields.Date.context_today(self)
+        orders = self.search(
+            [
+                ("state", "in", ["draft", "received"]),
+                ("fecha_devolucion", "!=", False),
+            ]
+        )
+        if not orders:
+            return
+        reminder_template = self.env.ref(
+            "sale_rental_fixed.mail_template_subrental_return_reminder",
+            raise_if_not_found=False,
+        )
+        late_template = self.env.ref(
+            "sale_rental_fixed.mail_template_subrental_return_late",
+            raise_if_not_found=False,
+        )
+        for order in orders:
+            emails = order._subrental_notification_emails()
+            if not emails:
+                continue
+            if order.fecha_devolucion < today:
+                if (
+                    order.devolucion_retraso_notificado
+                    or not late_template
+                ):
+                    continue
+                if order._subrental_send_notification(late_template, emails):
+                    order.devolucion_retraso_notificado = True
+            elif order.fecha_devolucion <= today + timedelta(days=1):
+                if (
+                    order.devolucion_recordatorio_enviado
+                    or not reminder_template
+                ):
+                    continue
+                if order._subrental_send_notification(reminder_template, emails):
+                    order.devolucion_recordatorio_enviado = True
+
+    def _subrental_notification_emails(self):
+        """Correos de los administradores de rentas y del creador de la orden."""
+        self.ensure_one()
+        manager_group = self.env.ref("sale_rental_fixed.group_rental_manager")
+        users = manager_group.user_ids | self.create_uid
+        emails = []
+        for user in users.filtered(lambda u: u.active and u.email):
+            if user.email not in emails:
+                emails.append(user.email)
+        return emails
+
+    def _subrental_send_notification(self, template, emails):
+        self.ensure_one()
+        try:
+            template.send_mail(
+                self.id,
+                email_values={"email_to": ", ".join(emails)},
+            )
+            return True
+        except Exception as exc:  # pragma: no cover - defensivo
+            _logger.warning(
+                "No se pudo enviar la notificación de subarrendamiento %s: %s",
+                self.name,
+                exc,
+            )
+            return False
 
     @api.depends("picking_ids")
     def _compute_picking_count(self):
