@@ -104,7 +104,7 @@ subarrendamiento es un gasto por uso temporal, no una compra: el bien se
 regresa al proveedor sin nota de crédito, lo cual no cuadra con la contabilidad
 de compras de Odoo. El inventario solo controla cantidades.
 
-### Fase 5 — Correos y cambios en acciones existentes
+### Fase 5 — Correos y cambios en acciones existentes (terminada)
 
 - Plantilla "Subarrendamiento por devolver" enviada por el cron diario de
   rentas a los administradores de rentas y al creador de la orden.
