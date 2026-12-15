@@ -18,6 +18,29 @@ odoo -d <db> -i sale_rental_fixed --stop-after-init
 odoo -d <db> -u sale_rental_fixed --stop-after-init
 ```
 
+Local test stack used in Dec 2026 (throwaway, isolated from any real stack):
+
+```bash
+docker network create rental-test-net
+docker run -d --name rental-test-db --network rental-test-net \
+  -e POSTGRES_USER=odoo -e POSTGRES_PASSWORD=odoo -e POSTGRES_DB=postgres postgres:16-alpine
+# install into a new DB with demo data (mount this repo read-write)
+docker run --rm --network rental-test-net \
+  -v "$PWD:/mnt/extra-addons/sale_rental_fixed" -v rental-test_odoo-data:/var/lib/odoo \
+  -e HOST=rental-test-db -e USER=odoo -e PASSWORD=odoo odoo:19.0 \
+  -d rental_test -i sale_rental_fixed --with-demo --load-language=es_MX --stop-after-init --no-http
+# server on http://127.0.0.1:8069 (db rental_test, admin/admin)
+docker run -d --name rental-test-odoo --network rental-test-net -p 127.0.0.1:8069:8069 \
+  -v "$PWD:/mnt/extra-addons/sale_rental_fixed" -v rental-test_odoo-data:/var/lib/odoo \
+  -e HOST=rental-test-db -e USER=odoo -e PASSWORD=odoo odoo:19.0 \
+  -d rental_test --db-filter=^rental_test
+```
+
+`odoo shell` in that image needs `--entrypoint odoo` plus
+`--db_host=rental-test-db --db_user=odoo --db_password=odoo`, `docker run -i`,
+and the script on stdin. Do not use the `odoo-base_*` containers or volumes
+for tests: they hold real data. The Community image has no `l10n_mx_edi`.
+
 The technical module name is the folder name, `sale_rental_fixed`; the Apps
 listing shows **Renta de Productos por Evento** from the manifest `name`. A
 module update is required after Python, XML or data changes; restarting Odoo
