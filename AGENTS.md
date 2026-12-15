@@ -178,32 +178,26 @@ None block current use; fix them when the related area is touched.
   `sale.order` and shows when `state = 'cancel'`, but no flow sets it and it
   is not mentioned in the READMEs. Either document it (manual field) or
   remove it.
-- **Subarrendamiento has never been run in Odoo (added Dec 2026).** Phases 1
-  to 5 were written without an Odoo instance: only `py_compile` and an XML
-  parse were run. Before relying on it, update the module
-  (`odoo -d <db> -u sale_rental_fixed --stop-after-init`) and walk the
-  acceptance check in `README.md`. Points that could not be verified at all,
-  in order of risk:
-  - `stock.move.product_qty` in `_rental_faltantes_de_entrega` — confirm the
-    field still exists in Odoo 19; if it does not, Entregar fails.
-  - `mail.template.send_mail()` on `sale.rental.subrental`, which is
-    deliberately not `mail.thread`; check the cron sends the two templates.
-  - Vendor bill creation (`action_crear_factura`): the `invoice_origin` and
-    `product_uom_id` keys, the proposed taxes and expense account, and the
-    `payment_state` selection values.
-  - Rental users without Inventory rights cannot create or validate the
-    subrental pickings (same prerequisite as the existing Entregar button).
-  - Warehouses with multi-step receipt or delivery: subrental pickings use
-    explicit locations (vendor ↔ `lot_stock_id`) on the receipt operation
-    type, so the return to the supplier is numbered like a receipt.
-  - Serial-tracked products: the receipt stays pending in Inventory and the
-    order must switch to *Recibido* when it is validated there.
-  - Availability estimate with reservations and overlapping rentals, and the
-    form placement of the warning and the two line columns.
-  - With the Mexican localization, confirm the vendor bill still validates
-    normally.
-- **Subarrendamiento is not published.** `develop` carries the five merges
-  locally and has not been pushed to `origin`.
+- **Subarrendamiento: tested by script, not yet by hand in the UI (Dec
+  2026).** A 34-step scripted run on `odoo:19.0` Community (Docker, demo data)
+  passed the whole flow through Rentas: shortage warning, overlapping rentals,
+  Entregar blocked, order prefill, receipt, vendor bill, native payment,
+  deliver/return, return to supplier, pending return without stock, serial
+  numbers, both cron emails and the report templates. That run fixed real
+  defects (missing `fields` import, `sale_stock` dependency, `product_uom_id`,
+  reserved quantity read from `stock.move.quantity`, `stock.move` without
+  `name`). Still open:
+  - Nobody has clicked through the forms in a browser: warning placement,
+    the two line columns, buttons and the subrental list/form.
+  - Mexican CFDI (`l10n_mx_edi`) is not in the Community image, so the vendor
+    bill was not validated under it.
+  - Warehouses with multi-step receipt or delivery were not tested; subrental
+    pickings use explicit locations (vendor ↔ `lot_stock_id`) on the receipt
+    operation type, so the return to the supplier is numbered like a receipt.
+  - Emails were checked up to the outgoing mail record, not delivery (no SMTP
+    in the test stack).
+- **Subarrendamiento is not published.** `develop` has not been pushed to
+  `origin`.
 - **Subarrendamiento limitations not built yet.** The return to the supplier
   always moves the full quantity; only subrental orders linked to the rental
   count towards its availability; there is no rental-income vs sublease-cost
@@ -213,8 +207,10 @@ None block current use; fix them when the related area is touched.
 
 - Keep `version` in `__manifest__.py` at `19.0.x.y.z`; bump it when behavior
   changes.
-- Dependencies are standard Odoo only: `sale`, `stock`, `account`, `mail`. Do
-  not add OCA or other custom-addon dependencies.
+- Dependencies are standard Odoo only: `sale`, `sale_stock`, `stock`,
+  `account`, `mail`. Do not add OCA or other custom-addon dependencies.
+  `sale_stock` is required explicitly: in Odoo 19 `sale` does not install it,
+  and the addon uses its fields (`picking_ids`, `sale_line_id` on moves).
 - Match existing naming: business fields in Spanish (`fecha_evento`,
   `entrega_dt`, `recoleccion_dt`, `domicilio_entrega`), technical switches in
   English (`is_rental`, `rental_status`). Do not rename them casually — views,

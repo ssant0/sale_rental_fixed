@@ -5,7 +5,7 @@
 Per-day product rentals for events in Odoo 19, kept separate from regular sales quotations.
 
 ![Odoo](https://img.shields.io/badge/Odoo-19.0-875A7B?logo=odoo&logoColor=white)
-![Version](https://img.shields.io/badge/version-19.0.1.13.0-green)
+![Version](https://img.shields.io/badge/version-19.0.1.14.0-green)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white)
 ![License](https://img.shields.io/badge/license-LGPL--3-blue)
 ![Tests](https://img.shields.io/badge/tests-manual-lightgrey)
@@ -37,13 +37,13 @@ Per-day product rentals for events in Odoo 19, kept separate from regular sales 
 - **Platform:** Odoo 19.0 Community
 - **Language:** Python 3
 - **Framework:** Odoo ORM, QWeb reports, XML data and views
-- **Dependencies:** `sale`, `stock`, `account`, `mail` (standard Odoo only)
+- **Dependencies:** `sale`, `sale_stock`, `stock`, `account`, `mail` (standard Odoo only)
 - **Database:** PostgreSQL
 - **Interface language:** Spanish (es_MX)
 
 ## Prerequisites
 
-- **Odoo 19.0 Community** with the `sale`, `stock`, `account` and `mail` modules available (they ship with Odoo).
+- **Odoo 19.0 Community** with the `sale`, `sale_stock`, `stock`, `account` and `mail` modules available (they ship with Odoo). In Odoo 19, `sale` no longer installs `sale_stock` on its own; the addon requires it explicitly.
 - **Python 3.10 or newer**, matching the interpreter of your Odoo 19 installation.
 - **PostgreSQL** at the version supported by your Odoo 19 deployment.
 - The module folder placed **one level below** a directory listed in `addons_path`, keeping the folder name `sale_rental_fixed`.

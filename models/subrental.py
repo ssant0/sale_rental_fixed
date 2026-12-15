@@ -168,10 +168,18 @@ class SaleRentalSubrental(models.Model):
             order.invoice_ids = invoices
             order.invoice_count = len(invoices)
 
-    @api.depends("invoice_ids", "invoice_ids.payment_state")
     def _compute_payment_state(self):
+        """Se calcula en cada petición: no hay ruta almacenada desde la orden
+        hasta la factura, así que no puede declarar `@api.depends`."""
+        AccountMove = self.env["account.move"].sudo()
         for order in self:
-            estados = set(order.invoice_ids.mapped("payment_state"))
+            estados = set()
+            if order.line_ids:
+                estados = set(
+                    AccountMove.search(
+                        [("line_ids.subrental_line_id", "in", order.line_ids.ids)]
+                    ).mapped("payment_state")
+                )
             if not estados:
                 order.payment_state = False
             elif "not_paid" in estados:
@@ -420,6 +428,7 @@ class SaleRentalSubrental(models.Model):
                     "move_type": "in_invoice",
                     "partner_id": self.partner_id.id,
                     "invoice_origin": self.name,
+                    "invoice_date": fields.Date.context_today(self),
                     "invoice_line_ids": [
                         (0, 0, line._subrental_prepare_invoice_line())
                         for line in self.line_ids
@@ -514,7 +523,7 @@ class SaleRentalSubrental(models.Model):
                     0,
                     0,
                     {
-                        "name": line.product_id.display_name,
+                        "description_picking": line.product_id.display_name,
                         "product_id": line.product_id.id,
                         "product_uom_qty": line.product_uom_qty,
                         "product_uom": line.product_uom.id,
