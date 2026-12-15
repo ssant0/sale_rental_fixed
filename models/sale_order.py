@@ -83,7 +83,7 @@ class SaleOrder(models.Model):
     subrental_ids = fields.One2many(
         comodel_name="sale.rental.subrental",
         inverse_name="sale_order_id",
-        string="Órdenes de subarrendamiento",
+        string="Subarrendamientos",
         copy=False,
         help="Órdenes de subarrendamiento ligadas a esta renta. Son de uso "
         "interno: el cliente nunca las ve.",
@@ -452,7 +452,7 @@ class SaleOrder(models.Model):
         if self.warehouse_id:
             domain.append(("order_id.warehouse_id", "=", self.warehouse_id.id))
         for line in self.env["sale.order.line"].search(domain):
-            cantidad = line.product_uom._compute_quantity(
+            cantidad = line.product_uom_id._compute_quantity(
                 line.product_uom_qty, line.product_id.uom_id
             )
             result[line.product_id.id]["total"] += cantidad
@@ -491,10 +491,16 @@ class SaleOrder(models.Model):
         # La reserva de la propia orden no es un faltante: se descuenta de la
         # reserva total para no restarla dos veces.
         propio = defaultdict(float)
-        for move in self.order_line.move_ids.filtered(
-            lambda m: m.state == "assigned" and m.product_id in products
+        for move in self.picking_ids.filtered(
+            lambda p: p.picking_type_code == "outgoing"
+        ).move_ids.filtered(
+            lambda m: m.state in ("assigned", "partially_available")
+            and m.product_id in products
         ):
-            propio[move.product_id.id] += move.product_uom_qty
+            # `quantity` es la cantidad reservada, en la unidad del movimiento.
+            propio[move.product_id.id] += move.product_uom._compute_quantity(
+                move.quantity, move.product_id.uom_id
+            )
 
         # Lo pedido a un subarrendador y aún no recibido cubre faltante: entra
         # al almacén antes de la entrega. Una vez recibido ya está en la
@@ -536,12 +542,12 @@ class SaleOrder(models.Model):
         faltantes = {}
         for line in self.order_line:
             product = line.product_id
-            if not product or not line.rental_faltante or not line.product_uom:
+            if not product or not line.rental_faltante or not line.product_uom_id:
                 continue
             faltante = faltantes.setdefault(
                 product, {"cantidad": 0.0, "line": line}
             )
-            faltante["cantidad"] += line.product_uom._compute_quantity(
+            faltante["cantidad"] += line.product_uom_id._compute_quantity(
                 line.rental_faltante, product.uom_id
             )
         return faltantes
@@ -594,11 +600,15 @@ class SaleOrder(models.Model):
             lambda m: m.state in ("confirmed", "partially_available")
         ):
             producto = move.product_id.display_name
+            # `quantity` es la cantidad reservada, en la unidad del movimiento.
+            reservado = move.product_uom._compute_quantity(
+                move.quantity, move.product_id.uom_id
+            )
             faltantes.append(
                 _(
                     "%(producto)s (faltan %(cantidad)s)",
                     producto=producto,
-                    cantidad="%g" % max(move.product_uom_qty - move.product_qty, 0.0),
+                    cantidad="%g" % max(move.product_uom_qty - reservado, 0.0),
                 )
             )
         return faltantes

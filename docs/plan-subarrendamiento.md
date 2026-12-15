@@ -121,29 +121,26 @@ de compras de Odoo. El inventario solo controla cantidades.
 
 ## Pendientes
 
-### Pruebas en Odoo (no hechas)
+### Pruebas en Odoo
 
-Las fases 1 a 5 se escribieron sin una instancia de Odoo: solo se comprobó
-que el Python compila y que el XML es válido. Antes de depender de la
-función, actualizar el módulo y recorrer la verificación manual de arriba.
+**Hecho (dic 2026):** una prueba automatizada de 34 pasos en la imagen
+`odoo:19.0` Community recorrió el flujo completo por Rentas: aviso de
+faltante, rentas con fechas que se cruzan, Entregar bloqueado, precarga de la
+orden, recepción, factura de proveedor, pago nativo, entregar, devolver,
+devolución al proveedor, devolución sin existencia, números de serie, los dos
+correos del cron y las plantillas de los PDF. Esa prueba corrigió defectos
+reales del código (la dependencia `sale_stock` faltante, entre otros).
 
-Puntos que no se pudieron comprobar, del más al menos riesgoso:
+**Todavía pendiente:**
 
-1. Que Entregar funcione: depende de un campo de Odoo
-   (`stock.move.product_qty`) que no se pudo confirmar en la versión 19.
-2. Que el cron envíe los dos correos de devolución al proveedor: la orden de
-   subarrendamiento no tiene chatter.
-3. Crear la factura de proveedor: líneas, impuestos, cuenta de gasto y estado
-   de pago; con la contabilidad mexicana, que valide normalmente.
-4. Que un usuario de rentas sin permisos de Inventario pueda recibir y
-   devolver; mismo permiso que ya exige el botón Entregar.
-5. Almacenes con recepción o entrega en varios pasos, y el nombre de los
-   movimientos (la devolución al proveedor se numera como una recepción).
-6. Productos con número de serie: el movimiento queda pendiente y la orden
-   debe pasar a Recibido al validarlo en Inventario.
-7. El cálculo del faltante con reservas y rentas con fechas que se cruzan, y
-   la colocación del aviso y de las columnas en el formulario.
-8. Que los PDF de la renta no muestren nada de subarrendamiento.
+1. Probar a mano en el navegador: colocación del aviso, columnas, botones y
+   la lista y el formulario de la orden de subarrendamiento.
+2. El CFDI mexicano (`l10n_mx_edi`) no viene en la imagen Community, así que
+   la factura de proveedor no se validó con él.
+3. Almacenes con recepción o entrega en varios pasos; la devolución al
+   proveedor se numera como una recepción.
+4. Los correos se comprobaron hasta que Odoo los deja listos para enviar, no
+   hasta su entrega (el entorno de prueba no tiene servidor de correo).
 
 ### Otros pendientes
 

@@ -5,7 +5,7 @@
 Renta de productos por día para eventos en Odoo 19, separada de las cotizaciones de venta normales.
 
 ![Odoo](https://img.shields.io/badge/Odoo-19.0-875A7B?logo=odoo&logoColor=white)
-![Version](https://img.shields.io/badge/version-19.0.1.13.0-green)
+![Version](https://img.shields.io/badge/version-19.0.1.14.0-green)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white)
 ![License](https://img.shields.io/badge/license-LGPL--3-blue)
 ![Tests](https://img.shields.io/badge/tests-manual-lightgrey)
@@ -37,13 +37,13 @@ Renta de productos por día para eventos en Odoo 19, separada de las cotizacione
 - **Plataforma:** Odoo 19.0 Community
 - **Lenguaje:** Python 3
 - **Framework:** ORM de Odoo, reportes QWeb, datos y vistas XML
-- **Dependencias:** `sale`, `stock`, `account`, `mail` (solo módulos estándar de Odoo)
+- **Dependencias:** `sale`, `sale_stock`, `stock`, `account`, `mail` (solo módulos estándar de Odoo)
 - **Base de datos:** PostgreSQL
 - **Idioma de la interfaz:** Español (es_MX)
 
 ## Requisitos previos
 
-- **Odoo 19.0 Community** con los módulos `sale`, `stock`, `account` y `mail` disponibles (vienen incluidos en Odoo).
+- **Odoo 19.0 Community** con los módulos `sale`, `sale_stock`, `stock`, `account` y `mail` disponibles (vienen incluidos en Odoo). En Odoo 19, `sale` ya no instala `sale_stock` por sí solo; el módulo lo requiere de forma explícita.
 - **Python 3.10 o superior**, igual al intérprete de tu instalación de Odoo 19.
 - **PostgreSQL** en la versión soportada por tu despliegue de Odoo 19.
 - La carpeta del módulo colocada **un nivel debajo** de un directorio listado en `addons_path`, conservando el nombre de carpeta `sale_rental_fixed`.

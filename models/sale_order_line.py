@@ -38,7 +38,7 @@ class SaleOrderLine(models.Model):
     @api.depends(
         "product_id",
         "product_uom_qty",
-        "product_uom",
+        "product_uom_id",
         "display_type",
         "order_id.is_rental",
         "order_id.state",
@@ -62,17 +62,17 @@ class SaleOrderLine(models.Model):
                 line.rental_disponible = 0.0
                 line.rental_faltante = 0.0
                 product = line.product_id
-                if product.id not in disponible or not line.product_uom:
+                if product.id not in disponible or not line.product_uom_id:
                     continue
                 cantidad = product.uom_id._compute_quantity(
-                    disponible[product.id], line.product_uom
+                    disponible[product.id], line.product_uom_id
                 )
                 line.rental_disponible = max(cantidad, 0.0)
                 if (
                     float_compare(
                         line.product_uom_qty,
                         cantidad,
-                        precision_rounding=line.product_uom.rounding,
+                        precision_rounding=line.product_uom_id.rounding,
                     )
                     > 0
                 ):
