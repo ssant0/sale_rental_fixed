@@ -38,6 +38,9 @@
                 <button name="action_rental_deliver" type="object" string="Entregar"
                         class="btn-primary"
                         invisible="not is_rental or state != 'sale' or rental_status != 'pending'"/>
+                <button name="action_rental_create_calendar_events" type="object"
+                        string="Crear eventos en el calendario" icon="fa-calendar"
+                        invisible="not is_rental or state != 'sale' or rental_entrega_event_id"/>
                 <button name="action_rental_return" type="object" string="Devolver"
                         invisible="not is_rental or state != 'sale' or rental_status != 'active'"/>
                 <button name="action_rental_close" type="object" string="Cerrar renta"

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+
+    <record id="calendar_event_type_rental" model="calendar.event.type">
+        <field name="name">Renta</field>
+    </record>
+
+</odoo>

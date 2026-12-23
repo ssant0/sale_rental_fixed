@@ -32,7 +32,7 @@ despliegue vive en su propio repositorio.
     "website": "https://github.com/ssant0/sale_rental_fixed",
     "license": "LGPL-3",
     "category": "Sales/Sales",
-    "depends": ["sale", "sale_stock", "stock", "account", "mail"],
+    "depends": ["sale", "sale_stock", "stock", "account", "mail", "calendar"],
     "data": [
         "security/rental_security.xml",
         "security/ir.model.access.csv",
@@ -45,6 +45,7 @@ despliegue vive en su propio repositorio.
         "views/menus.xml",
         "views/res_config_settings_views.xml",
         "data/subrental_sequence.xml",
+        "data/calendar_event_type.xml",
         "data/rental_mail_templates.xml",
         "data/ir_cron.xml",
     ],

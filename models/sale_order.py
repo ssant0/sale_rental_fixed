@@ -3,10 +3,12 @@ import math
 from collections import defaultdict
 from datetime import timedelta
 
-from markupsafe import Markup
+from markupsafe import Markup, escape
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
+from odoo.fields import Command
+from odoo.tools import format_date, format_datetime
 
 _logger = logging.getLogger(__name__)
 
@@ -91,6 +93,30 @@ class SaleOrder(models.Model):
     subrental_count = fields.Integer(
         string="Órdenes de subarrendamiento",
         compute="_compute_subrental_count",
+    )
+    rental_entrega_event_id = fields.Many2one(
+        comodel_name="calendar.event",
+        string="Evento de calendario: entrega",
+        copy=False,
+        readonly=True,
+        help="Evento del calendario con la hora de entrega. Lo administra "
+        "el módulo: la cotización manda sobre el calendario.",
+    )
+    rental_evento_event_id = fields.Many2one(
+        comodel_name="calendar.event",
+        string="Evento de calendario: día del evento",
+        copy=False,
+        readonly=True,
+        help="Evento de día completo en la fecha del evento. Lo administra "
+        "el módulo: la cotización manda sobre el calendario.",
+    )
+    rental_recoleccion_event_id = fields.Many2one(
+        comodel_name="calendar.event",
+        string="Evento de calendario: recolección",
+        copy=False,
+        readonly=True,
+        help="Evento del calendario con la hora de recolección. Lo "
+        "administra el módulo: la cotización manda sobre el calendario.",
     )
 
     @api.depends("subrental_ids")
@@ -278,6 +304,13 @@ class SaleOrder(models.Model):
             self.order_line.with_context(
                 force_price_recomputation=True
             )._compute_price_unit()
+        # El calendario sigue a la cotización: al guardar una renta
+        # confirmada se corrigen sus tres eventos (diferencias, invitados y
+        # eventos borrados a mano).
+        for order in self.filtered(
+            lambda record: record.is_rental and record.state == "sale"
+        ):
+            order._rental_sync_events()
         return res
 
     def action_confirm(self):
@@ -690,6 +723,208 @@ class SaleOrder(models.Model):
                     picking=picking.name,
                 )
             )
+
+    # ------------------------------------------------------------------
+    # Calendario
+    # ------------------------------------------------------------------
+
+    def action_rental_create_calendar_events(self):
+        """Crea los eventos de rentas confirmadas que no los tengan.
+
+        Sirve para las rentas que ya estaban confirmadas cuando se instaló
+        esta función: su formulario no necesita cambios para quedar en el
+        calendario.
+        """
+        self.filtered(
+            lambda order: order.is_rental and order.state == "sale"
+        )._rental_sync_events()
+        return True
+
+    def _rental_calendar_partners(self):
+        """Contactos invitados a los eventos de la renta.
+
+        Son los usuarios de los grupos de rentas de esta empresa. Si no
+        hubiera ninguno, el evento queda a nombre del vendedor o de quien
+        creó la cotización para que nunca se pierda.
+        """
+        self.ensure_one()
+        users = (
+            self.env.ref("sale_rental_fixed.group_rental_user")
+            .with_context(active_test=False)
+            .user_ids
+            | self.env.ref("sale_rental_fixed.group_rental_manager")
+            .with_context(active_test=False)
+            .user_ids
+        ).filtered(
+            lambda user: user.active and self.company_id in user.company_ids
+        )
+        partners = users.partner_id
+        if not partners:
+            partners = (
+                self.user_id or self.create_uid or self.env.user
+            ).partner_id
+        return partners
+
+    def _rental_format_date(self, value):
+        """Fecha en la zona horaria y el idioma del despliegue."""
+        self.ensure_one()
+        if not value:
+            return "—"
+        return format_date(
+            self.env,
+            value,
+            lang_code="es",
+            date_format="EEEE d 'de' MMMM 'de' y",
+        )
+
+    def _rental_format_datetime(self, value):
+        """Fecha y hora en la zona horaria de la empresa."""
+        self.ensure_one()
+        if not value:
+            return "—"
+        return format_datetime(
+            self.env,
+            value,
+            tz=self.company_id.partner_id.tz or self.env.user.tz,
+            lang_code="es",
+            dt_format="EEEE d 'de' MMMM 'de' y 'a las' HH:mm",
+        )
+
+    def _rental_event_description(self):
+        """Descripción interna común de los tres eventos de la renta."""
+        self.ensure_one()
+        partes = [
+            "<p><b>%s</b> — %s</p>"
+            % (escape(self.name), escape(self.partner_id.display_name or "")),
+            "<p>Evento: %s<br/>Entrega: %s<br/>Recolección: %s</p>"
+            % (
+                self._rental_format_date(self.fecha_evento),
+                self._rental_format_datetime(self.entrega_dt),
+                self._rental_format_datetime(self.recoleccion_dt),
+            ),
+        ]
+        if self.domicilio_entrega:
+            partes.append(
+                "<p>Domicilio de entrega: %s</p>"
+                % escape(self.domicilio_entrega)
+            )
+        articulos = "".join(
+            "<li>%s × %s</li>"
+            % (
+                escape(line.product_id.display_name),
+                "%g" % line.product_uom_qty,
+            )
+            for line in self.order_line.filtered(
+                lambda line: not line.display_type
+            )
+        )
+        if articulos:
+            partes.append("<p>Artículos:</p><ul>%s</ul>" % articulos)
+        enlace = escape(self._notify_get_action_link("view"))
+        partes.append(
+            '<p><a href="%s">Abrir la cotización en Odoo</a></p>' % enlace
+        )
+        return Markup("".join(partes))
+
+    def _rental_event_base_vals(self, tipo):
+        """Valores comunes del evento de la renta ``tipo``."""
+        self.ensure_one()
+        tag = self.env.ref(
+            "sale_rental_fixed.calendar_event_type_rental",
+            raise_if_not_found=False,
+        )
+        responsable = self.user_id or self.create_uid or self.env.user
+        vals = {
+            "name": "%s · %s · %s"
+            % (
+                tipo,
+                self.name,
+                self.partner_id.display_name or "",
+            ),
+            "location": self.domicilio_entrega or False,
+            "description": self._rental_event_description(),
+            "res_model_id": self.env["ir.model"]._get_id("sale.order"),
+            "res_id": self.id,
+            "user_id": responsable.id,
+        }
+        if tag:
+            vals["categ_ids"] = [Command.set([tag.id])]
+        return vals
+
+    def _rental_event_fecha_vals(self, clave):
+        """Fecha y hora del evento según su tipo.
+
+        El día del evento es de día completo; entrega y recolección duran
+        una hora. Para el evento se pasa por ``start_date``/``stop_date``:
+        el calendario guarda los eventos de día completo como fechas, sin
+        hora ni zona horaria.
+        """
+        self.ensure_one()
+        if clave == "evento":
+            return {
+                "allday": True,
+                "start_date": self.fecha_evento,
+                "stop_date": self.fecha_evento,
+            }
+        inicio = self.entrega_dt if clave == "entrega" else self.recoleccion_dt
+        return {
+            "allday": False,
+            "start": inicio,
+            "stop": inicio + timedelta(hours=1),
+        }
+
+    def _rental_sync_events(self):
+        """Crea o actualiza los tres eventos del calendario de la renta.
+
+        La cotización manda sobre el calendario: cualquier diferencia se
+        corrige aquí y un evento borrado a mano se vuelve a crear. El
+        contexto ``no_mail_to_attendees`` apaga los correos de invitación y
+        de cambio de fecha de Odoo: los únicos avisos son los del módulo,
+        uno por acción.
+        """
+        self = self.with_context(no_mail_to_attendees=True)
+        partners = self._rental_calendar_partners()
+        specs = (
+            ("rental_entrega_event_id", "Entrega", "entrega"),
+            ("rental_evento_event_id", "Evento", "evento"),
+            ("rental_recoleccion_event_id", "Recolección", "recolección"),
+        )
+        for field, tipo, clave in specs:
+            event = self[field]
+            if event and not event.exists():
+                self[field] = event = self.env["calendar.event"]
+            if not event:
+                event = self.env["calendar.event"].create(
+                    self._rental_event_base_vals(tipo)
+                )
+                self[field] = event
+            else:
+                cambios = {
+                    key: value
+                    for key, value in self._rental_event_base_vals(
+                        tipo
+                    ).items()
+                    if event[key] != value
+                }
+                if cambios:
+                    event.write(cambios)
+            fecha_vals = self._rental_event_fecha_vals(clave)
+            if fecha_vals.get("start") or fecha_vals.get("start_date"):
+                cambios_fecha = {
+                    key: value
+                    for key, value in fecha_vals.items()
+                    if event[key] != value
+                }
+                if cambios_fecha:
+                    event.write(cambios_fecha)
+            if set(event.partner_ids.ids) != set(partners.ids):
+                event.partner_ids = [Command.set(partners.ids)]
+            por_aceptar = event.attendee_ids.filtered(
+                lambda attendee: attendee.state != "accepted"
+            )
+            if por_aceptar:
+                por_aceptar.write({"state": "accepted"})
+        return True
 
     # ------------------------------------------------------------------
     # Notificaciones
