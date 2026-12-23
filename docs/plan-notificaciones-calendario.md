@@ -3,7 +3,9 @@
 Plan de trabajo de los avisos internos y del calendario de rentas.
 Documentación interna del desarrollo; no es código del módulo.
 
-Estado: **plan acordado, sin implementar** (dic 2026).
+Estado: **implementado** (dic 2026). Pendiente la prueba manual en el
+navegador y la configuración del despliegue (correo saliente, bot y
+URL pública).
 
 ## Objetivo
 
@@ -80,7 +82,7 @@ cambian sin volver a consultarlo.
 
 ## Fases
 
-### Fase 1 — Configuración de Telegram (pendiente)
+### Fase 1 — Configuración de Telegram (terminada)
 
 - Dos campos en la empresa: **Token del bot de Telegram** e **Id del grupo de
   Telegram**.
@@ -94,7 +96,7 @@ cambian sin volver a consultarlo.
 - Si el mensaje es más largo de lo que acepta Telegram, se recorta la lista de
   artículos.
 
-### Fase 2 — Eventos del calendario (pendiente)
+### Fase 2 — Eventos del calendario (terminada)
 
 - Se agrega `calendar` a las dependencias del módulo. Es un módulo estándar de
   Odoo; hoy no queda instalado por las dependencias actuales, así que al
@@ -123,7 +125,7 @@ cambian sin volver a consultarlo.
   tienen eventos, para las rentas que ya estén confirmadas cuando se instale
   esta función.
 
-### Fase 3 — Avisos al confirmar, reprogramar y cancelar (pendiente)
+### Fase 3 — Avisos al confirmar, reprogramar y cancelar (terminada)
 
 - Plantillas de correo nuevas: *Renta confirmada*, *Renta reprogramada* y
   *Renta cancelada*, con el mismo estilo de las que ya existen.
@@ -148,7 +150,7 @@ cambian sin volver a consultarlo.
 - El mensaje de cancelación aclara que la entrega, el evento y la recolección
   se quitaron del calendario.
 
-### Fase 4 — Alertas diarias (pendiente)
+### Fase 4 — Alertas diarias (terminada)
 
 - Las dos alertas que ya existen (recordatorio de recolección y renta
   atrasada) se envían también por Telegram.
@@ -161,7 +163,7 @@ cambian sin volver a consultarlo.
   devolverse" aunque también se envía cuando la renta nunca se entregó. Es un
   pendiente de la auditoría.
 
-### Fase 5 — Documentación y versión (pendiente)
+### Fase 5 — Documentación y versión (terminada)
 
 - `README.md`, `README.es.md`, `__manifest__.py` y `AGENTS.md`.
 - El README explica cómo crear el bot, agregarlo al grupo y obtener el
@@ -223,6 +225,16 @@ Son tareas de configuración en el Odoo de la empresa, fuera del repositorio:
   la base de datos.
 
 ## Verificación manual
+
+**Hecho (dic 2026):** instalación limpia en `odoo:19.0` Community (Docker) y
+
+corrida automatizada de 26 comprobaciones por `odoo shell`: confirmación con
+tres eventos y un solo correo, sin correos de invitación, reprogramación con
+un aviso y eventos reubicados, cambio de domicilio sin aviso, cancelación con
+motivo y cero eventos, reconfirmación sin duplicados, recordatorio de entrega
+del cron una sola vez y Telegram omitido sin error (sin configurar y con
+token inválido). Pendiente: los pasos del navegador y los del Odoo de la
+empresa con el bot y el correo configurados.
 
 Entorno de pruebas local (Docker, sin servidor de correo ni bot real):
 
