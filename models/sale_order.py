@@ -70,6 +70,9 @@ class SaleOrder(models.Model):
     rental_reminder_sent = fields.Boolean(
         string="Recordatorio enviado", copy=False, readonly=True
     )
+    rental_entrega_reminder_sent = fields.Boolean(
+        string="Recordatorio de entrega enviado", copy=False, readonly=True
+    )
     rental_has_faltante = fields.Boolean(
         string="Posible necesidad de subarrendar",
         compute="_compute_rental_faltante",
@@ -279,6 +282,9 @@ class SaleOrder(models.Model):
                 rental_late_notified=False,
                 rental_reminder_sent=False,
             )
+        if "entrega_dt" in vals:
+            # Igual con el recordatorio de entrega para la nueva fecha.
+            vals = dict(vals, rental_entrega_reminder_sent=False)
         fechas_antes = {}
         if any(
             field in vals
@@ -1092,7 +1098,11 @@ class SaleOrder(models.Model):
     # ------------------------------------------------------------------
 
     def _cron_rental_notifications(self):
-        """Envía recordatorios de recolección y alertas de retraso."""
+        """Envía recordatorios de entrega y recolección y alertas de retraso.
+
+        Cada aviso sale por correo y por Telegram una sola vez; al cambiar
+        la fecha correspondiente se vuelven a habilitar (ver ``write``).
+        """
         now = fields.Datetime.now()
         horizon = now + timedelta(days=1)
         orders = self.search(
@@ -1107,19 +1117,50 @@ class SaleOrder(models.Model):
             "sale_rental_fixed.mail_template_rental_return_reminder"
         )
         late_template = self.env.ref("sale_rental_fixed.mail_template_rental_late")
+        delivery_template = self.env.ref(
+            "sale_rental_fixed.mail_template_rental_delivery_reminder",
+            raise_if_not_found=False,
+        )
         for order in orders:
             emails = order._rental_notification_emails()
-            if not emails:
-                continue
+            # Recordatorio de entrega: mañana se entrega y sigue pendiente.
+            if (
+                order.rental_status == "pending"
+                and delivery_template
+                and order.entrega_dt
+                and now <= order.entrega_dt <= horizon
+                and not order.rental_entrega_reminder_sent
+            ):
+                if not emails or order._send_rental_notification(
+                    delivery_template, emails
+                ):
+                    order.rental_entrega_reminder_sent = True
+                    order.company_id._rental_telegram_send(
+                        order._rental_telegram_message(
+                            "📦 Recordatorio: entrega mañana"
+                        )
+                    )
             if order.recoleccion_dt < now and not order.rental_late_notified:
-                if order._send_rental_notification(late_template, emails):
+                if not emails or order._send_rental_notification(
+                    late_template, emails
+                ):
                     order.rental_late_notified = True
+                    order.company_id._rental_telegram_send(
+                        order._rental_telegram_message("⏰ Renta atrasada")
+                    )
             elif (
                 now <= order.recoleccion_dt <= horizon
                 and not order.rental_reminder_sent
             ):
-                if order._send_rental_notification(reminder_template, emails):
+                if not emails or order._send_rental_notification(
+                    reminder_template, emails
+                ):
                     order.rental_reminder_sent = True
+                    order.company_id._rental_telegram_send(
+                        order._rental_telegram_message(
+                            "📦 Recordatorio: recolección mañana"
+                        )
+                    )
         # El mismo cron diario avisa de las devoluciones pendientes al proveedor.
         self.env["sale.rental.subrental"]._cron_subrental_notifications()
 
