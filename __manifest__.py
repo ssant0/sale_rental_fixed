@@ -43,6 +43,7 @@ despliegue vive en su propio repositorio.
         "views/rental_active_views.xml",
         "views/rental_report_views.xml",
         "views/menus.xml",
+        "views/res_config_settings_views.xml",
         "data/subrental_sequence.xml",
         "data/rental_mail_templates.xml",
         "data/ir_cron.xml",

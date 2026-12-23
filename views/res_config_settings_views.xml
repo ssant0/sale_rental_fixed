@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="res_config_settings_view_form_rental" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.inherit.rental.telegram</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="sale.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <setting id="online_signature" position="after">
+                <setting id="rental_telegram_setting"
+                         company_dependent="1"
+                         string="Avisos de renta por Telegram"
+                         groups="sale_rental_fixed.group_rental_manager"
+                         help="Bot y grupo a donde el módulo de rentas envía sus avisos.">
+                    <div class="w-100">
+                        <div class="row g-2">
+                            <div class="col-12 col-lg-6">
+                                <label for="rental_telegram_bot_token" class="o_light_label"/>
+                                <field name="rental_telegram_bot_token" password="True"
+                                       placeholder="123456:ABC-DEF1234..."/>
+                            </div>
+                            <div class="col-12 col-lg-6">
+                                <label for="rental_telegram_chat_id" class="o_light_label"/>
+                                <field name="rental_telegram_chat_id"
+                                       placeholder="-1001234567890"/>
+                            </div>
+                        </div>
+                        <div class="mt-2">
+                            <button name="action_rental_telegram_detect_chat" type="object"
+                                    string="Detectar grupo" icon="fa-search"
+                                    help="Agrega el bot al grupo del equipo, envía un mensaje mencionándolo (@nombrebot) y pulsa aquí."/>
+                            <button name="action_rental_telegram_test" type="object"
+                                    string="Enviar mensaje de prueba" icon="fa-paper-plane"/>
+                        </div>
+                    </div>
+                </setting>
+            </setting>
+        </field>
+    </record>
+
+</odoo>
