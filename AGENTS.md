@@ -80,22 +80,26 @@ repository.
 
 | Path | What matters |
 |---|---|
-| `models/sale_order.py` | `is_rental`, event dates, `rental_dias` (per-day pricing), `rental_status` lifecycle, internal stock-shortage estimate, cron notifications, `write()` overrides |
+| `models/sale_order.py` | `is_rental`, event dates, `rental_dias` (per-day pricing), `rental_status` lifecycle, internal stock-shortage estimate, calendar-event sync, email/Telegram notices, cron notifications, `write()` overrides |
 | `models/subrental.py` | `sale.rental.subrental` order and lines: supplier, dates, cost per day × days × quantity, receipt and return stock moves, vendor bill creation (internal subleasing) |
 | `models/account_move.py` | `account.move.line.subrental_line_id` links vendor bill lines to the subrental order (the bill is created directly, without `purchase`) |
 | `models/sale_order_line.py` | `rental_disponible` / `rental_faltante` (internal stock estimate), `_get_display_price` (rental tariff) and `_prepare_invoice_line` (rental income account) |
 | `models/product.py` | `rental_ok`, `rental_price`, `subrental_cost`, `subrental_expense_account_id`, `rental_income_account_id` |
+| `models/res_company.py` | Per-company Telegram bot token and group id; `_rental_telegram_send()` never blocks the operation |
+| `models/res_config_settings.py` | "Avisos de renta por Telegram" settings section: related company fields, Detect group (getUpdates) and test-message buttons |
+| `models/sale_rental_cancel.py` | `sale.rental.cancel` transient wizard that captures the cancellation reason |
 | `models/stock_picking.py` | `_action_done` keeps the rental status and the subrental order state consistent when a picking is validated from the native UI |
-| `views/` | order form/header buttons, product "Renta" tab, subrental order views, active-rental list, reports, menus |
+| `views/` | order form/header buttons, product "Renta" tab, subrental order views, active-rental list, reports, menus, Telegram settings section, cancel-reason wizard |
 | `security/rental_security.xml` | rental user/manager groups |
 | `security/ir.model.access.csv` | access rights of the subrental models (the other models inherit access from `sale`) |
 | `report/rental_report.xml` | sale-order PDF inheritance + "Confirmación de renta" report |
-| `data/` | daily cron, mail templates and the subrental sequence, all `noupdate="1"` |
+| `data/` | daily cron, mail templates (confirmed, rescheduled, cancelled, reminders, late) and the calendar "Renta" event tag, all `noupdate="1"`; subrental sequence |
 | `i18n/es.po` | header only: source strings are already Spanish |
 | `README.md` | public documentation: install, usage, lifecycle, scope |
 | `LICENSE` | GNU LGPL-3 full text |
 | `.gitignore` | excludes Python/Odoo artifacts, secrets and local agent tooling |
 | `docs/plan-subarrendamiento.md` | internal development plan of the subarrendamiento feature, by phase |
+| `docs/plan-notificaciones-calendario.md` | internal development plan of the Telegram/email notices and the rental calendar, by phase |
 
 ## Rental rules to preserve
 
@@ -145,9 +149,26 @@ repository.
   on the printed copy.
 - Rental invoice lines use `rental_income_account_id` when set; otherwise the
   native product/category income account.
-- Notifications are sent once. `write()` resets `rental_late_notified` and
-  `rental_reminder_sent` whenever `recoleccion_dt` changes; do not remove that
-  without providing another re-arm mechanism.
+- Notifications are sent once, one notice per rental and per action (confirm,
+  reschedule, cancel): one Telegram message and one email, never one per
+  calendar event. `write()` resets `rental_late_notified`,
+  `rental_reminder_sent` and `rental_entrega_reminder_sent` whenever their
+  date changes; do not remove that without providing another re-arm
+  mechanism. Notices never block: if Telegram or the email fails, the
+  operation goes through and the failure is logged.
+- Calendar events are created and updated with the `no_mail_to_attendees`
+  context so Odoo does not send its own invitation/date-change emails (three
+  events per confirmation would mean three emails per attendee). Do not
+  remove it. The quotation rules the calendar: `_rental_sync_events()` runs
+  on every save of a confirmed rental, corrects differences and recreates
+  hand-deleted events.
+- Telegram configuration lives on `res.company` (token + group id, captured
+  in the sales settings). The token must never be committed to the repository.
+- Cancelling a confirmed rental goes through "Cancelar renta" (wizard
+  `sale.rental.cancel`, reason required, stored in `rental_cancel_reason`)
+  or a direct `action_cancel()` from lists; both paths delete the three
+  calendar events and notify once. Cancelling an unconfirmed quotation sends
+  nothing.
 - Subrental orders follow the same pattern with `devolucion_recordatorio_enviado`
   and `devolucion_retraso_notificado`, reset when `fecha_devolucion` changes.
   Their cron method `_cron_subrental_notifications()` is called from
@@ -171,8 +192,10 @@ repository.
   by XPath, so re-check the selectors when upgrading Odoo.
 - `data/ir_cron.xml` and `data/rental_mail_templates.xml` use
   `noupdate="1"`: a module update will not overwrite records already in the
-  database. For changes to existing records, edit them via UI/shell or add a
-  migration; editing the XML only affects fresh installs.
+  database. New records can be added to the same files; changes to existing
+  records need a manual edit via UI/shell or a migration (the reworded late
+  template needs this on databases installed before the fix). Editing the XML
+  only affects fresh installs.
 - The cron calls `model._cron_rental_notifications()`; the method is on
   `sale.order`. To test it, run `env['sale.order']._cron_rental_notifications()`
   from an Odoo shell.
@@ -191,16 +214,14 @@ None block current use; fix them when the related area is touched.
   indirectly from the standard sales rules of the implied
   `sales_team.group_sale_salesman`. Either add a rental-specific record rule
   or reword the docs to credit the implied sales group.
-- **Late-alert email wording.** The body of
-  `mail_template_rental_late` in `data/rental_mail_templates.xml` says
-  "sigue sin devolverse", but the alert also fires for rentals never
-  delivered (`rental_status` in `pending`/`active`). Reword to cover both
-  states. Note the templates are `noupdate="1"`: editing the XML only affects
-  fresh installs.
-- **`rental_cancel_reason` is write-only by hand.** The field exists on
-  `sale.order` and shows when `state = 'cancel'`, but no flow sets it and it
-  is not mentioned in the READMEs. Either document it (manual field) or
-  remove it.
+- **Late-alert email wording.** Fixed for fresh installs in Dec 2026: the body
+  of `mail_template_rental_late` now covers rentals never delivered and not
+  returned. Databases installed before the fix keep the old text (the template
+  is `noupdate="1"`): correct it by hand in the UI.
+- **`rental_cancel_reason` is set by the cancel wizard.** The wizard
+  `sale.rental.cancel` ("Cancelar renta") requires the reason and writes it
+  before cancelling; cancellations from other paths (e.g. the list view)
+  leave it empty, and the cancel notice then goes out without it.
 - **Subarrendamiento: tested by script, not yet by hand in the UI (Dec
   2026).** A 34-step scripted run on `odoo:19.0` Community (Docker, demo data)
   passed the whole flow through Rentas: shortage warning, overlapping rentals,
