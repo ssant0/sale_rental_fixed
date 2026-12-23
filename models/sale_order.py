@@ -279,6 +279,21 @@ class SaleOrder(models.Model):
                 rental_late_notified=False,
                 rental_reminder_sent=False,
             )
+        fechas_antes = {}
+        if any(
+            field in vals
+            for field in ("fecha_evento", "entrega_dt", "recoleccion_dt")
+        ):
+            # Fechas de cada renta antes del cambio, para detectar
+            # reprogramaciones y avisar con lo que había y con lo que quedó.
+            fechas_antes = {
+                order.id: (
+                    order.fecha_evento,
+                    order.entrega_dt,
+                    order.recoleccion_dt,
+                )
+                for order in self
+            }
         if "is_rental" in vals:
             blocked = self.filtered(
                 lambda order: order.state in ("sale", "done")
@@ -307,10 +322,26 @@ class SaleOrder(models.Model):
         # El calendario sigue a la cotización: al guardar una renta
         # confirmada se corrigen sus tres eventos (diferencias, invitados y
         # eventos borrados a mano).
-        for order in self.filtered(
+        confirmadas = self.filtered(
             lambda record: record.is_rental and record.state == "sale"
-        ):
+        )
+        for order in confirmadas:
             order._rental_sync_events()
+        # Reprogramación: un solo aviso por renta aunque cambien las tres
+        # fechas en el mismo guardado. Cambiar el domicilio o el cliente
+        # actualiza los eventos pero no avisa.
+        for order in confirmadas:
+            antes = fechas_antes.get(order.id)
+            if (
+                antes
+                and antes
+                != (
+                    order.fecha_evento,
+                    order.entrega_dt,
+                    order.recoleccion_dt,
+                )
+            ):
+                order._rental_send_reprogrammed_notice(antes)
         return res
 
     def action_confirm(self):
@@ -330,7 +361,37 @@ class SaleOrder(models.Model):
                     ", ".join(missing.mapped("name")),
                 )
             )
-        return super().action_confirm()
+        res = super().action_confirm()
+        # Los eventos se crean en el `write()` de la confirmación; aquí solo
+        # avisan las rentas que quedaron confirmadas. Un aviso nunca bloquea.
+        for order in self.filtered(
+            lambda record: record.is_rental and record.state == "sale"
+        ):
+            order._rental_send_confirmed_notice()
+        return res
+
+    def action_cancel(self):
+        """Al cancelar una renta confirmada, quita sus eventos y avisa."""
+        rentas = self.filtered(
+            lambda order: order.is_rental and order.state == "sale"
+        )
+        res = super().action_cancel()
+        for order in rentas.filtered(lambda record: record.state == "cancel"):
+            order._rental_delete_events()
+            order._rental_send_cancelled_notice()
+        return res
+
+    def unlink(self):
+        # Defensa extra: las rentas cancelables ya no tienen eventos, pero si
+        # algún camino dejó uno atrás no debe quedar huérfano en el calendario.
+        eventos = (
+            self.rental_entrega_event_id
+            | self.rental_evento_event_id
+            | self.rental_recoleccion_event_id
+        ).sudo()
+        res = super().unlink()
+        eventos.exists().unlink()
+        return res
 
     # ------------------------------------------------------------------
     # PDF de confirmación
@@ -925,6 +986,106 @@ class SaleOrder(models.Model):
             if por_aceptar:
                 por_aceptar.write({"state": "accepted"})
         return True
+
+    def _rental_delete_events(self):
+        """Elimina los tres eventos del calendario de la renta cancelada."""
+        self.ensure_one()
+        eventos = (
+            self.rental_entrega_event_id
+            | self.rental_evento_event_id
+            | self.rental_recoleccion_event_id
+        )
+        self.write(
+            {
+                "rental_entrega_event_id": False,
+                "rental_evento_event_id": False,
+                "rental_recoleccion_event_id": False,
+            }
+        )
+        eventos.sudo().unlink()
+
+    def _rental_telegram_message(self, encabezado, detalle=None):
+        """Mensaje HTML de Telegram con el resumen operativo de la renta."""
+        self.ensure_one()
+        lineas = [
+            "<b>%s</b>" % escape(encabezado),
+            "%s · %s"
+            % (escape(self.name), escape(self.partner_id.display_name or "")),
+            "Evento: %s" % self._rental_format_date(self.fecha_evento),
+            "Entrega: %s" % self._rental_format_datetime(self.entrega_dt),
+            "Recolección: %s" % self._rental_format_datetime(self.recoleccion_dt),
+        ]
+        if self.domicilio_entrega:
+            lineas.append("Domicilio: %s" % escape(self.domicilio_entrega))
+        if detalle:
+            lineas.append(detalle)
+        enlace = escape(self._notify_get_action_link("view"))
+        lineas.append('<a href="%s">Abrir la cotización</a>' % enlace)
+        return "\n".join(lineas)
+
+    def _rental_send_notice(self, template_xmlid, telegram_message):
+        """Envía el correo a los destinatarios de siempre y el Telegram.
+
+        Un aviso nunca bloquea la operación: los fallos quedan anotados en
+        el registro de Odoo. Sin plantilla o sin destinatarios de correo se
+        omite esa parte; Telegram se intenta siempre que esté configurado.
+        """
+        self.ensure_one()
+        emails = self._rental_notification_emails()
+        template = (
+            self.env.ref(template_xmlid, raise_if_not_found=False)
+            if template_xmlid
+            else False
+        )
+        if template and emails:
+            self._send_rental_notification(template, emails)
+        self.company_id._rental_telegram_send(telegram_message)
+
+    def _rental_send_confirmed_notice(self):
+        """Aviso único de renta confirmada: un correo y un Telegram."""
+        self.ensure_one()
+        self._rental_send_notice(
+            "sale_rental_fixed.mail_template_rental_confirmed",
+            self._rental_telegram_message("✅ Renta confirmada"),
+        )
+
+    def _rental_send_reprogrammed_notice(self, antes):
+        """Aviso único de reprogramación, con las fechas anteriores."""
+        self.ensure_one()
+        fecha_evento, entrega, recoleccion = antes
+        detalle = (
+            "Antes:\n"
+            "Evento: %s\n"
+            "Entrega: %s\n"
+            "Recolección: %s"
+            % (
+                self._rental_format_date(fecha_evento),
+                self._rental_format_datetime(entrega),
+                self._rental_format_datetime(recoleccion),
+            )
+        )
+        self._rental_send_notice(
+            "sale_rental_fixed.mail_template_rental_rescheduled",
+            self._rental_telegram_message("🗓️ Renta reprogramada", detalle),
+        )
+
+    def _rental_send_cancelled_notice(self):
+        """Aviso único de cancelación, con el motivo si se capturó."""
+        self.ensure_one()
+        detalle = None
+        if self.rental_cancel_reason:
+            detalle = "Motivo: %s" % escape(self.rental_cancel_reason)
+        detalle_y_calendario = (
+            "%s\nSe quitaron del calendario la entrega, el evento y la "
+            "recolección." % detalle
+            if detalle
+            else "Se quitaron del calendario la entrega, el evento y la "
+            "recolección."
+        )
+        self._rental_send_notice(
+            "sale_rental_fixed.mail_template_rental_cancelled",
+            self._rental_telegram_message("❌ Renta cancelada", detalle_y_calendario),
+        )
 
     # ------------------------------------------------------------------
     # Notificaciones

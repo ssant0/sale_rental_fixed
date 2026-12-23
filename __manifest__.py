@@ -39,6 +39,7 @@ despliegue vive en su propio repositorio.
         "views/product_views.xml",
         "report/rental_report.xml",
         "views/sale_order_views.xml",
+        "views/sale_rental_cancel_views.xml",
         "views/subrental_views.xml",
         "views/rental_active_views.xml",
         "views/rental_report_views.xml",

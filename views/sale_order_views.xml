@@ -48,6 +48,14 @@
                 <button name="%(sale_rental_fixed.action_report_rental_order)d" type="action"
                         string="Confirmación de renta"
                         invisible="not is_rental or state not in ['sale', 'done']"/>
+                <button name="%(sale_rental_fixed.action_sale_rental_cancel)d" type="action"
+                        string="Cancelar renta" class="btn-secondary"
+                        invisible="not is_rental or state != 'sale' or locked"/>
+            </xpath>
+            <!-- En las rentas confirmadas el botón nativo es "Cancelar renta",
+                 que pide el motivo antes de cancelar. -->
+            <xpath expr="//header/button[@name='action_cancel']" position="attributes">
+                <attribute name="invisible">state not in ['draft', 'sent', 'sale'] or not id or locked or (is_rental and state == 'sale')</attribute>
             </xpath>
             <xpath expr="//field[@name='order_line']/list" position="attributes">
                 <attribute name="decoration-warning">rental_faltante &gt; 0</attribute>
