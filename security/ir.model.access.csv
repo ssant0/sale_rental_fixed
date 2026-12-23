@@ -3,3 +3,4 @@ access_subrental_user,sale.rental.subrental user,model_sale_rental_subrental,gro
 access_subrental_manager,sale.rental.subrental manager,model_sale_rental_subrental,group_rental_manager,1,1,1,1
 access_subrental_line_user,sale.rental.subrental.line user,model_sale_rental_subrental_line,group_rental_user,1,1,1,1
 access_subrental_line_manager,sale.rental.subrental.line manager,model_sale_rental_subrental_line,group_rental_manager,1,1,1,1
+access_sale_rental_cancel_user,sale.rental.cancel user,model_sale_rental_cancel,group_rental_user,1,1,1,1

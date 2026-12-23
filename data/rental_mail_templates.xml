@@ -36,7 +36,8 @@
                 <p>
                     La renta <strong t-out="object.name"/> del cliente
                     <strong t-out="object.partner_id.name"/> debió recolectarse el
-                    <strong t-out="object.recoleccion_dt"/> y sigue sin devolverse.
+                    <strong t-out="object.recoleccion_dt"/>. Revisa si falta
+                    entregarla o si sigue sin devolverse.
                 </p>
                 <p>Productos:</p>
                 <ul>
@@ -96,6 +97,112 @@
                     </li>
                 </ul>
                 <p>Este es un correo automático del módulo de rentas, de uso interno.</p>
+            </div>
+        </field>
+        <field name="auto_delete" eval="True"/>
+    </record>
+
+    <record id="mail_template_rental_confirmed" model="mail.template">
+        <field name="name">Rentas: renta confirmada</field>
+        <field name="model_id" ref="sale.model_sale_order"/>
+        <field name="subject">Renta confirmada: {{ object.name }}</field>
+        <field name="body_html" type="html">
+            <div style="margin:0;padding:0;font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#333;">
+                <p>Hola,</p>
+                <p>
+                    La renta <strong t-out="object.name"/> del cliente
+                    <strong t-out="object.partner_id.name"/> quedó confirmada.
+                </p>
+                <ul>
+                    <li>Evento: <span t-out="object.fecha_evento"/></li>
+                    <li>Entrega: <span t-out="object.entrega_dt" t-options="{'widget': 'datetime'}"/></li>
+                    <li>Recolección: <span t-out="object.recoleccion_dt" t-options="{'widget': 'datetime'}"/></li>
+                    <li>Domicilio: <span t-out="object.domicilio_entrega"/></li>
+                </ul>
+                <p>Productos:</p>
+                <ul>
+                    <li t-foreach="object.order_line.filtered(lambda l: not l.display_type)" t-as="line">
+                        <span t-out="line.product_id.display_name"/>
+                        (cantidad: <span t-out="line.product_uom_qty"/>)
+                    </li>
+                </ul>
+                <p>Los tres eventos ya están en el calendario del equipo.</p>
+                <p>Este es un correo automático del módulo de rentas.</p>
+            </div>
+        </field>
+        <field name="auto_delete" eval="True"/>
+    </record>
+
+    <record id="mail_template_rental_rescheduled" model="mail.template">
+        <field name="name">Rentas: renta reprogramada</field>
+        <field name="model_id" ref="sale.model_sale_order"/>
+        <field name="subject">Renta reprogramada: {{ object.name }}</field>
+        <field name="body_html" type="html">
+            <div style="margin:0;padding:0;font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#333;">
+                <p>Hola,</p>
+                <p>
+                    La renta <strong t-out="object.name"/> del cliente
+                    <strong t-out="object.partner_id.name"/> cambió de fechas.
+                    Quedó así:
+                </p>
+                <ul>
+                    <li>Evento: <span t-out="object.fecha_evento"/></li>
+                    <li>Entrega: <span t-out="object.entrega_dt" t-options="{'widget': 'datetime'}"/></li>
+                    <li>Recolección: <span t-out="object.recoleccion_dt" t-options="{'widget': 'datetime'}"/></li>
+                    <li>Domicilio: <span t-out="object.domicilio_entrega"/></li>
+                </ul>
+                <p>Los tres eventos del calendario ya se actualizaron.</p>
+                <p>Este es un correo automático del módulo de rentas.</p>
+            </div>
+        </field>
+        <field name="auto_delete" eval="True"/>
+    </record>
+
+    <record id="mail_template_rental_cancelled" model="mail.template">
+        <field name="name">Rentas: renta cancelada</field>
+        <field name="model_id" ref="sale.model_sale_order"/>
+        <field name="subject">Renta cancelada: {{ object.name }}</field>
+        <field name="body_html" type="html">
+            <div style="margin:0;padding:0;font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#333;">
+                <p>Hola,</p>
+                <p>
+                    La renta <strong t-out="object.name"/> del cliente
+                    <strong t-out="object.partner_id.name"/> fue cancelada.
+                </p>
+                <p t-if="object.rental_cancel_reason">
+                    Motivo: <strong t-out="object.rental_cancel_reason"/>
+                </p>
+                <p>
+                    Se quitaron del calendario la entrega, el evento y la
+                    recolección.
+                </p>
+                <p>Este es un correo automático del módulo de rentas.</p>
+            </div>
+        </field>
+        <field name="auto_delete" eval="True"/>
+    </record>
+
+    <record id="mail_template_rental_delivery_reminder" model="mail.template">
+        <field name="name">Rentas: recordatorio de entrega</field>
+        <field name="model_id" ref="sale.model_sale_order"/>
+        <field name="subject">Recordatorio de entrega de renta: {{ object.name }}</field>
+        <field name="body_html" type="html">
+            <div style="margin:0;padding:0;font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#333;">
+                <p>Hola,</p>
+                <p>
+                    La renta <strong t-out="object.name"/> del cliente
+                    <strong t-out="object.partner_id.name"/> tiene entrega
+                    programada para <strong t-out="object.entrega_dt" t-options="{'widget': 'datetime'}"/>,
+                    con domicilio <strong t-out="object.domicilio_entrega"/>.
+                </p>
+                <p>Productos:</p>
+                <ul>
+                    <li t-foreach="object.order_line.filtered(lambda l: not l.display_type)" t-as="line">
+                        <span t-out="line.product_id.display_name"/>
+                        (cantidad: <span t-out="line.product_uom_qty"/>)
+                    </li>
+                </ul>
+                <p>Este es un correo automático del módulo de rentas.</p>
             </div>
         </field>
         <field name="auto_delete" eval="True"/>

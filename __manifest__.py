@@ -1,6 +1,6 @@
 {
     "name": "Renta de Productos por Evento",
-    "version": "19.0.1.14.0",
+    "version": "19.0.1.15.0",
     "summary": "Renta de productos por evento, con cotizaciones separadas de venta.",
     "description": """
 Renta de Productos por Evento
@@ -32,18 +32,21 @@ despliegue vive en su propio repositorio.
     "website": "https://github.com/ssant0/sale_rental_fixed",
     "license": "LGPL-3",
     "category": "Sales/Sales",
-    "depends": ["sale", "sale_stock", "stock", "account", "mail"],
+    "depends": ["sale", "sale_stock", "stock", "account", "mail", "calendar"],
     "data": [
         "security/rental_security.xml",
         "security/ir.model.access.csv",
         "views/product_views.xml",
         "report/rental_report.xml",
+        "views/sale_rental_cancel_views.xml",
         "views/sale_order_views.xml",
         "views/subrental_views.xml",
         "views/rental_active_views.xml",
         "views/rental_report_views.xml",
         "views/menus.xml",
+        "views/res_config_settings_views.xml",
         "data/subrental_sequence.xml",
+        "data/calendar_event_type.xml",
         "data/rental_mail_templates.xml",
         "data/ir_cron.xml",
     ],

@@ -37,13 +37,13 @@ Renta de productos por día para eventos en Odoo 19, separada de las cotizacione
 - **Plataforma:** Odoo 19.0 Community
 - **Lenguaje:** Python 3
 - **Framework:** ORM de Odoo, reportes QWeb, datos y vistas XML
-- **Dependencias:** `sale`, `sale_stock`, `stock`, `account`, `mail` (solo módulos estándar de Odoo)
+- **Dependencias:** `sale`, `sale_stock`, `stock`, `account`, `mail`, `calendar` (solo módulos estándar de Odoo)
 - **Base de datos:** PostgreSQL
 - **Idioma de la interfaz:** Español (es_MX)
 
 ## Requisitos previos
 
-- **Odoo 19.0 Community** con los módulos `sale`, `sale_stock`, `stock`, `account` y `mail` disponibles (vienen incluidos en Odoo). En Odoo 19, `sale` ya no instala `sale_stock` por sí solo; el módulo lo requiere de forma explícita.
+- **Odoo 19.0 Community** con los módulos `sale`, `sale_stock`, `stock`, `account`, `mail` y `calendar` disponibles (vienen incluidos en Odoo). En Odoo 19, `sale` ya no instala `sale_stock` por sí solo; el módulo lo requiere de forma explícita. La dependencia `calendar` instala la app **Calendario**.
 - **Python 3.10 o superior**, igual al intérprete de tu instalación de Odoo 19.
 - **PostgreSQL** en la versión soportada por tu despliegue de Odoo 19.
 - La carpeta del módulo colocada **un nivel debajo** de un directorio listado en `addons_path`, conservando el nombre de carpeta `sale_rental_fixed`.
@@ -104,7 +104,7 @@ La configuración del despliegue proviene del archivo de configuración estánda
 
 2. **Crea una cotización de renta.** Ve a **Rentas → Cotizaciones de renta → Nuevo**. La orden se abre con **Es renta** habilitado; elige el cliente, llena **Fecha del evento**, **Entrega**, **Recolección** y **Domicilio de entrega**, y agrega productos. Solo se aceptan productos con *Se puede rentar*.
 
-3. **Confirma la orden.** La confirmación requiere las tres fechas y el domicilio de entrega, y que la recolección no sea anterior a la entrega. Los **Días de renta** se calculan como la diferencia de días naturales entre Entrega y Recolección, mínimo 1, y permanecen editables en el formulario de la orden; el precio de cada línea es la tarifa por día multiplicada por esos días, y sigue siendo editable.
+3. **Confirma la orden.** La confirmación requiere las tres fechas y el domicilio de entrega, y que la recolección no sea anterior a la entrega. Los **Días de renta** se calculan como la diferencia de días naturales entre Entrega y Recolección, mínimo 1, y permanecen editables en el formulario de la orden; el precio de cada línea es la tarifa por día multiplicada por esos días, y sigue siendo editable. Al confirmar se crean tres eventos en el **Calendario** (entrega, día del evento y recolección, con el equipo invitado) y se envía un solo aviso por correo y al grupo de Telegram.
 
    Mientras la cotización sea borrador —y hasta que se entrega una renta confirmada— la orden muestra un aviso interno **Posible necesidad de subarrendar** cuando una línea pide más unidades de las que hay, según la existencia estimada para las fechas de la renta. Cada línea muestra *Disponible* (existencia estimada) y *Faltante*. La estimación toma la existencia del almacén de la orden y le resta lo comprometido en otras rentas confirmadas cuyas fechas se cruzan con las de esta y lo reservado para ventas normales, y le suma lo pedido en órdenes de subarrendamiento en borrador ligadas a la cotización. Solo aplica a productos almacenables, es informativo (no bloquea nada) y nunca aparece en los PDF ni llega al cliente.
 
@@ -113,6 +113,10 @@ La configuración del despliegue proviene del archivo de configuración estánda
    - **Devolver** — crea y valida la entrada de devolución, y pasa la renta a *Devuelto*. Además avisa cuando todavía hay bienes subarrendados que devolver al proveedor.
    - **Cerrar renta** — cierra una renta devuelta.
    - **Confirmación de renta** — imprime el PDF de la renta.
+   - **Crear eventos en el calendario** — visible solo en rentas confirmadas sin eventos; sirve para las rentas confirmadas antes de instalar esta función.
+   - **Cancelar renta** — pide el motivo (obligatorio), lo guarda en la cotización, elimina los tres eventos del calendario y avisa al equipo. Sustituye al botón nativo de cancelar en las rentas confirmadas; cancelar una cotización sin confirmar usa el botón nativo y no genera avisos.
+
+   Cambiar alguna de las tres fechas de una renta confirmada actualiza los eventos y envía un solo aviso de *Renta reprogramada* con las fechas anteriores y las nuevas; cambiar el domicilio o el cliente solo actualiza los eventos. Rentas entregadas, devueltas o cerradas dejan sus eventos en el calendario como historial y no generan avisos.
 
 5. **Revisa los reportes.** Ve a **Rentas → Reportes** para ver rentas activas, rentas retrasadas y una tabla dinámica/gráfica de ingresos por renta vs venta.
 
@@ -145,6 +149,7 @@ Verificación manual de aceptación:
 4. **Rentas → Reportes**: rentas activas, retrasos, ingresos.
 5. Cotización de renta que pide más unidades de las que hay en inventario: el aviso de faltante muestra lo que falta y **Crear orden de subarrendamiento** abre una orden con las fechas de la renta y los productos que faltan.
 6. En la orden de subarrendamiento: **Recibir** sube el inventario y quita el aviso, **Crear factura de proveedor** genera la factura y **Devolver al proveedor** baja el inventario de regreso.
+7. Confirmar una renta: tres eventos en **Calendario** con la etiqueta **Renta** y el equipo invitado, un solo correo de *Renta confirmada* y un solo mensaje de Telegram. Cambiar una fecha actualiza los eventos y avisa una sola vez; **Cancelar renta** pide el motivo, deja cero eventos y avisa una sola vez.
 
 > [!WARNING]
 > `data/ir_cron.xml` y `data/rental_mail_templates.xml` se cargan con `noupdate="1"`. Una actualización del módulo **no** sobrescribe los registros que ya existen en la base de datos; edítalos desde la interfaz o agrega una migración.
@@ -173,12 +178,31 @@ Los administradores (`base.user_root`, `base.user_admin`) se agregan a **Adminis
 
 **Costos de subarrendamiento.** El botón **Crear factura de proveedor** de una orden de subarrendamiento (**Rentas → Órdenes de subarrendamiento**) genera la factura de gasto a nombre del subarrendador, con una línea por producto al costo por día de la orden multiplicado por sus días. La factura toma los impuestos de compra y la cuenta de gasto del producto, salvo que el producto defina **Cuenta de gasto de subarrendamiento**; ambos se pueden ajustar en la factura. Crear la factura y registrar su pago con el botón nativo **Registrar pago** requiere permisos de contabilidad. La orden muestra sus facturas y su estado de pago, y nada de esto llega al cliente.
 
-**Notificaciones.** El cron diario **Rentas: recordatorios y retrasos** envía, una sola vez por evento:
+**Telegram.** Los avisos de renta llegan al grupo de Telegram que se configura en **Ventas → Configuración → Avisos de renta por Telegram** (solo administradores de rentas, por empresa):
 
+1. Crea el bot con **@BotFather** (`/newbot`) y pega su token.
+2. Agrega el bot al grupo del equipo y envía un mensaje mencionándolo (`@nombrebot`); si no aparece, desactiva el **modo privacidad** del bot en BotFather y vuelve a intentar.
+3. Pulsa **Detectar grupo**: el módulo consulta la API del bot y guarda el id del grupo.
+4. Pulsa **Enviar mensaje de prueba** para comprobar la configuración.
+
+El token y el id del grupo se guardan solo en la base de datos, nunca en el repositorio. Sin configuración, el módulo funciona igual y simplemente omite los avisos de Telegram; con errores de envío, los anota en el registro de Odoo. Para que los enlaces abran la cotización desde el celular, la dirección pública de Odoo debe estar guardada en Ajustes.
+
+**Notificaciones.** Los avisos son internos: un solo mensaje de Telegram y un solo correo por renta y por acción, sin correos de invitación del calendario.
+
+- Al **confirmar**: fechas, domicilio, artículos, total y enlace a la cotización.
+- Al **reprogramar** (cambiar cualquiera de las tres fechas): fechas anteriores y nuevas. Si se cambian en dos guardados distintos, llegan dos avisos, uno por cambio.
+- Al **cancelar**: motivo capturado (si se usó el botón **Cancelar renta**) y confirmación de que los eventos se quitaron del calendario.
+
+El cron diario **Rentas: recordatorios y retrasos** envía, una sola vez por evento:
+
+- un recordatorio de entrega cuando la fecha de entrega cae dentro de las próximas 24 horas y la renta sigue *Por entregar*;
 - un recordatorio de recolección cuando la fecha de recolección cae dentro de las próximas 24 horas;
 - una alerta de retraso cuando la fecha de recolección ya pasó y la renta sigue *Por entregar* o *Activo*.
 
-Los destinatarios son los usuarios activos de **Administrador de rentas** más el creador y el vendedor de la orden, sin direcciones duplicadas. Cambiar **Recolección** rearma ambas notificaciones.
+Los destinatarios del correo son los usuarios activos de **Administrador de rentas** más el creador y el vendedor de la orden, sin direcciones duplicadas; el mensaje de Telegram va al grupo configurado. Cambiar **Entrega** rearma el recordatorio de entrega y cambiar **Recolección** rearma el de recolección y el de retraso. El envío de correos requiere el servidor de correo saliente configurado en Odoo; sin él, los correos se quedan con error de envío en Odoo.
+
+> [!WARNING]
+> La plantilla **Rentas: alerta de retraso** se carga con `noupdate="1"`. Las instalaciones anteriores a la corrección de su texto conservan la redacción vieja ("sigue sin devolverse"): corrígela a mano en **Ajustes → Técnico → Plantillas de correo**.
 
 El mismo cron cubre las órdenes de subarrendamiento, una sola vez por evento:
 
@@ -203,6 +227,8 @@ Reglas que aplica el módulo:
 - La recolección no puede ser anterior a la entrega.
 - El precio es la **tarifa por día** del producto (`rental_price`) multiplicada por los días de renta (`rental_dias`), convertida a la moneda de la orden cuando difieren. `rental_dias` es la diferencia de días naturales entre Entrega y Recolección, mínimo 1; es editable en el formulario de la orden, se recalcula al cambiar las fechas y nunca aparece en los PDF. Los precios de línea siguen siendo editables y se recalculan al cambiar los días o las fechas.
 - Entregar y devolver crean **movimientos reales de inventario** (salida y entrada).
+- Al confirmar una renta se crean tres eventos en el **Calendario** —entrega, día del evento y recolección— con los usuarios de los grupos de rentas como invitados y la etiqueta **Renta**. La cotización manda sobre el calendario: cada guardado corrige las diferencias, actualiza los invitados y vuelve a crear un evento borrado a mano. Los eventos se crean sin los correos de invitación de Odoo: los avisos del módulo son los únicos que llegan.
+- Cancelar una renta confirmada pide el motivo, elimina sus tres eventos del calendario y avisa al equipo con un solo aviso por correo y Telegram.
 - Las líneas de renta muestran un *Disponible* y un *Faltante* estimados contra el inventario propio, como pista interna para subarrendar lo que falte. La estimación se recalcula en cada lectura y nunca se imprime.
 - `rental_is_late` es un campo calculado no almacenado con un método de búsqueda escrito a mano, por lo que funciona en filtros y dominios de reportes.
 - Solo se aceptan las transiciones exactas del ciclo de vida anterior; los botones del formulario se ocultan cuando la acción no aplica.
@@ -213,24 +239,30 @@ Reglas que aplica el módulo:
 |---|---|
 | `__manifest__.py` | Manifiesto: metadatos, dependencias y archivos de datos en orden (también contiene la descripción larga) |
 | `models/product.py` | `rental_ok`, `rental_price`, `rental_income_account_id` |
-| `models/sale_order.py` | `is_rental`, fechas del evento, `rental_dias`, ciclo `rental_status`, restricciones, estimación de existencia para líneas de renta, notificaciones del cron, sobrescrituras de `write()` |
+| `models/sale_order.py` | `is_rental`, fechas del evento, `rental_dias`, ciclo `rental_status`, restricciones, estimación de existencia para líneas de renta, eventos del calendario, avisos por correo y Telegram, notificaciones del cron, sobrescrituras de `write()` |
 | `models/sale_order_line.py` | `rental_disponible` / `rental_faltante`, tarifa de renta en `_get_display_price`, cuenta de renta en `_prepare_invoice_line` |
 | `models/subrental.py` | Orden `sale.rental.subrental` y sus líneas: proveedor, fechas, costo por día × días × cantidad, movimientos de recepción y devolución, creación de la factura de proveedor |
 | `models/account_move.py` | `account.move.line.subrental_line_id` liga las líneas de la factura de proveedor con la orden de subarrendamiento |
+| `models/res_company.py` | Token del bot de Telegram e id del grupo por empresa, con el envío de mensajes (nunca bloquea la operación) |
+| `models/res_config_settings.py` | Sección *Avisos de renta por Telegram* en la configuración de ventas, con botones Detectar grupo y Enviar mensaje de prueba |
+| `models/sale_rental_cancel.py` | Asistente que pide el motivo al cancelar una renta confirmada |
 | `models/stock_picking.py` | `_action_done` mantiene alineados el estado de la renta y el de la orden de subarrendamiento cuando una transferencia se valida de forma nativa |
 | `models/stock_picking.py` | `_action_done` → `_sync_rental_status` mantiene el estado alineado cuando una transferencia se valida de forma nativa |
-| `views/sale_order_views.xml` | Campos de renta, aviso de faltante de inventario y botones del ciclo de vida en el formulario de la orden de venta |
+| `views/sale_order_views.xml` | Campos de renta, aviso de faltante de inventario, botones del ciclo de vida, **Crear eventos en el calendario** y **Cancelar renta** en el formulario de la orden de venta |
+| `views/sale_rental_cancel_views.xml` | Ventana del motivo de cancelación |
+| `views/res_config_settings_views.xml` | Sección **Avisos de renta por Telegram** en la configuración de ventas |
 | `views/product_views.xml` | Pestaña **Renta** en el formulario del producto |
 | `views/rental_active_views.xml` | Lista y búsqueda de "Artículos en renta" |
 | `views/rental_report_views.xml` | Listas de rentas activas/retrasadas, tabla dinámica y gráfica de ingresos, acciones de reporte |
 | `views/menus.xml` | Menú **Rentas** y sus acciones |
 | `views/subrental_views.xml` | Lista, formulario y búsqueda de órdenes de subarrendamiento |
 | `security/rental_security.xml` | Grupos de usuario y administrador de rentas (basados en privilegios de Odoo 19) |
-| `security/ir.model.access.csv` | Permisos de acceso de los modelos de subarrendamiento |
+| `security/ir.model.access.csv` | Permisos de acceso de los modelos de subarrendamiento y del asistente de cancelación |
 | `report/rental_report.xml` | Extensión del PDF de la orden de venta y el reporte **Confirmación de renta** |
 | `data/ir_cron.xml` | Cron diario de notificaciones (`noupdate="1"`) |
 | `data/subrental_sequence.xml` | Numeración de las órdenes de subarrendamiento (`noupdate="1"`) |
-| `data/rental_mail_templates.xml` | Plantillas de correo de recordatorio y alerta de retraso para rentas y órdenes de subarrendamiento (`noupdate="1"`) |
+| `data/calendar_event_type.xml` | Etiqueta **Renta** para los eventos del calendario (`noupdate="1"`) |
+| `data/rental_mail_templates.xml` | Plantillas de renta confirmada, reprogramada y cancelada, recordatorios de entrega y recolección, alerta de retraso y avisos de subarrendamiento (`noupdate="1"`) |
 | `i18n/es.po` | Solo el encabezado de traducción — las cadenas fuente ya están en español |
 
 ## Reportes y automatizaciones
@@ -241,6 +273,8 @@ Reglas que aplica el módulo:
 - **Retrasos** — rentas confirmadas cuya fecha de recolección ya pasó y que siguen *Por entregar* o *Activo*; las filas retrasadas se resaltan en rojo en la lista de rentas.
 - **Ingresos (renta vs venta)** — tabla dinámica y gráfica de barras que comparan los ingresos de renta y de venta en órdenes confirmadas.
 - **Artículos en renta** — vista a nivel de línea de todo lo que está rentado en este momento, agrupable por producto u orden.
+- **Calendario de rentas** — tres eventos por renta confirmada (entrega, día del evento y recolección) en la app **Calendario**, con el equipo de rentas invitado, el domicilio como lugar, la lista de artículos en la descripción y la etiqueta **Renta** para filtrarlos.
+- **Avisos internos** — un mensaje de Telegram y un correo por renta y por acción al confirmar, reprogramar o cancelar, más los recordatorios y alertas del cron diario. Sin nada de subarrendamiento en los avisos y sin correos al cliente.
 
 ## Alcance y limitaciones
 
@@ -251,6 +285,14 @@ Fuera del alcance de esta versión:
 - Facturación recurrente, tarifas por hora o prorrateo de días parciales; el precio es la tarifa por día multiplicada por días naturales completos.
 - Anticipos (`CFDI de anticipo`) y otros flujos de facturación específicos de localización.
 - Cierre automático: una renta devuelta permanece *Devuelto* hasta que alguien pulsa **Cerrar renta**.
+- Notas internas en el calendario o en la cotización: el campo **Términos y condiciones** de la orden se imprime en el PDF, así que no sirve para notas internas.
+- Sincronización con Google Calendar u otros calendarios externos.
+- Avisos al entregar, devolver o cerrar una renta, ni correos al cliente.
+
+Notas de operación de los avisos:
+
+- Sin token o grupo de Telegram configurados, el módulo funciona igual y omite esos avisos; con errores de envío los anota en el registro de Odoo. Un aviso nunca bloquea confirmar, reprogramar ni cancelar.
+- Los usuarios que entren después a los grupos de rentas aparecen como invitados de los eventos de una renta cuando esta se vuelve a guardar.
 
 El módulo **no incluye datos, dominios ni credenciales de clientes**: cada despliegue vive en su propio repositorio.
 
