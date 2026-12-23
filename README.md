@@ -102,7 +102,7 @@ Deployment settings come from the standard Odoo configuration file:
    - Set **Tarifa de renta (por día)**.
    - Optionally set **Cuenta de ingreso de renta** (visible to accounting users).
 
-2. **Create a rental quotation.** Go to **Rentas → Cotizaciones de renta → New**. The order opens with **Es renta** enabled; pick the customer, fill **Fecha del evento**, **Entrega**, **Recolección** and **Domicilio de entrega**, and add products. Only products with *Se puede rentar* are accepted.
+2. **Create a rental quotation.** Go to **Rentas → Cotizaciones de renta → New**. The order opens with **Es renta** enabled; pick the customer, fill **Fecha del evento**, **Entrega**, **Recolección** and **Domicilio de entrega**, and add products. Only products with *Se puede rentar* are accepted. The rental quotation list shows **Fecha del evento**, **Entrega** and **Recolección** as columns visible by default; the column selector (the gear icon) hides them or shows the delivery address, salesperson, rental days and statuses.
 
 3. **Confirm the order.** Confirmation requires the three dates and the delivery address, and the collection must not precede delivery. The rental days (**Días de renta**) are computed as the calendar-day difference between Entrega and Recolección, minimum 1, and stay editable on the order form; each line's price is the per-day tariff multiplied by those days, and remains editable. Confirming creates three events in the **Calendar** (delivery, event day and collection, with the team invited) and sends a single notice by email and to the Telegram group.
 

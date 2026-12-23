@@ -102,7 +102,7 @@ La configuración del despliegue proviene del archivo de configuración estánda
    - Define la **Tarifa de renta (por día)**.
    - Opcionalmente define la **Cuenta de ingreso de renta** (visible para usuarios de contabilidad).
 
-2. **Crea una cotización de renta.** Ve a **Rentas → Cotizaciones de renta → Nuevo**. La orden se abre con **Es renta** habilitado; elige el cliente, llena **Fecha del evento**, **Entrega**, **Recolección** y **Domicilio de entrega**, y agrega productos. Solo se aceptan productos con *Se puede rentar*.
+2. **Crea una cotización de renta.** Ve a **Rentas → Cotizaciones de renta → Nuevo**. La orden se abre con **Es renta** habilitado; elige el cliente, llena **Fecha del evento**, **Entrega**, **Recolección** y **Domicilio de entrega**, y agrega productos. Solo se aceptan productos con *Se puede rentar*. La lista de cotizaciones de renta muestra **Fecha del evento**, **Entrega** y **Recolección** como columnas visibles por defecto; con el selector de columnas (el engrane de la lista) puedes ocultarlas o mostrar el domicilio, el vendedor, los días de renta y los estados.
 
 3. **Confirma la orden.** La confirmación requiere las tres fechas y el domicilio de entrega, y que la recolección no sea anterior a la entrega. Los **Días de renta** se calculan como la diferencia de días naturales entre Entrega y Recolección, mínimo 1, y permanecen editables en el formulario de la orden; el precio de cada línea es la tarifa por día multiplicada por esos días, y sigue siendo editable. Al confirmar se crean tres eventos en el **Calendario** (entrega, día del evento y recolección, con el equipo invitado) y se envía un solo aviso por correo y al grupo de Telegram.
 
