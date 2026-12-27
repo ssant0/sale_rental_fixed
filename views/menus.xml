@@ -41,7 +41,7 @@
         <field name="domain">[('is_rental', '=', True)]</field>
         <field name="context">{'default_is_rental': True}</field>
         <field name="view_ids"
-               eval="[(0, 0, {'view_mode': 'list', 'view_id': ref('view_rental_quotation_list')})]"/>
+               eval="[(5, 0, 0), (0, 0, {'view_mode': 'list', 'view_id': ref('view_rental_quotation_list')})]"/>
     </record>
 
     <record id="action_rental_active_lines" model="ir.actions.act_window">
